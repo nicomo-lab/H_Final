@@ -130,10 +130,12 @@ struct AvoidParams {
     int stop_cm=10;      // LANE_AVOID_STOP_CM: stop if this close during the manoeuvre (0 = off)
     int pwm=0;           // LANE_AVOID_PWM: speed during the manoeuvre (0 = run base PWM)
     int steer=30;        // LANE_AVOID_STEER: PWM added to one wheel and taken from the other in turns
-    // LANE_AVOID_TURN_MS: length of each of the four turn steps. 400 moved the car only
-    // a little sideways and the whole manoeuvre was too short (second track test).
-    // Sideways shift of one S grows about with steer x turn_ms^2: 600 gives ~2.25x.
-    int turn_ms=600;
+    // LANE_AVOID_TURN_MS: length of each of the four turn steps. In the second track
+    // test 400 ms moved the car about 5 cm sideways (user's estimate); one lane is
+    // about 28 cm. Shift of one S ~ steer x turn_ms^2 for small angles, so
+    // 400 x sqrt(28/5) = 950 ms. With ~32 cm/s the turn angle reaches ~53 degrees, where
+    // the small-angle rule slightly overestimates the shift: 1000 ms may be needed.
+    int turn_ms=950;
     int pass_ms=2000;    // LANE_AVOID_PASS_MS: straight drive in the other lane (asked: 1-2 s)
     int rearm_ms=5000;   // LANE_AVOID_REARM_MS: time allowed to find the lane pair again
 };
