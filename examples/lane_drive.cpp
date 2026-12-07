@@ -122,7 +122,11 @@ private:
 // The times and PWM values below are starting values, not measured on the track.
 struct AvoidParams {
     bool enabled=false;
-    int trigger_cm=20;   // LANE_AVOID_CM: start the manoeuvre at or below this distance
+    // LANE_AVOID_CM: start the manoeuvre at or below this distance. 35, not 20: in
+    // lane_run_1298449 the distance fell 42.1 -> 21.8 cm from frame 30 to 49 (about
+    // 32 cm/s at ~33 ms per frame), so the two first turns (0.8 s) move the car about
+    // 26 cm forward. A rough estimate from one run, not a measured speed.
+    int trigger_cm=35;
     int stop_cm=10;      // LANE_AVOID_STOP_CM: stop if this close during the manoeuvre (0 = off)
     int pwm=0;           // LANE_AVOID_PWM: speed during the manoeuvre (0 = run base PWM)
     int steer=30;        // LANE_AVOID_STEER: PWM added to one wheel and taken from the other in turns
@@ -309,8 +313,13 @@ int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording
             // The FF test alone also passed most curve frames (kappa_ff is 0 without a
             // fit): in the recorded runs 6417 of its 10774 "straight" frames had a curve
             // slow-down or |kappa| > 0.5, and their PWM differences spoiled straight_diff.
+            // The first second after a start is exempt from the speed test: the gearbox
+            // starts at speed 0 and ramps up (0.01 -> 1.0 over frames 7-20 in
+            // lane_run_1298449), and the start itself always is on a straight pair.
+            // Without this an obstacle 55 cm from the start got only 12 straight frames.
+            const bool starting=Clock::now()-drive_started<1s;
             const bool straight=(!command.curve_fit||std::abs(command.kappa_ff)<.3)&&
-                command.speed_fraction>=.5&&std::abs(command.kappa)<=.5;
+                (starting||command.speed_fraction>=.5)&&std::abs(command.kappa)<=.5;
             if(straight) {
                 straight_diffs.push_back(wheels.right-wheels.left);
                 if(straight_diffs.size()>30)straight_diffs.pop_front();
