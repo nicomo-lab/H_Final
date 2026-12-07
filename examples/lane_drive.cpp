@@ -114,7 +114,7 @@ private:
 };
 
 // 2026-12-07 obstacle avoidance (LANE_AVOID=1; default 0 leaves driving unchanged).
-// When the front ultrasonic sees something within trigger_cm on a straight, the
+// When the front ultrasonic sees something within trigger_cm outside a curve, the
 // car runs a fixed, timed S-manoeuvre to the left lane, drives straight, and runs
 // the mirror S back. The camera is not used for steering during the manoeuvre.
 // Afterwards the car stops and the lane follower starts over exactly as at startup
@@ -131,12 +131,9 @@ struct AvoidParams {
     int pwm=0;           // LANE_AVOID_PWM: speed during the manoeuvre (0 = run base PWM)
     int steer=30;        // LANE_AVOID_STEER: PWM added to one wheel and taken from the other in turns
     int turn_ms=400;     // LANE_AVOID_TURN_MS: length of each of the four turn steps
-    int pass_ms=2000;    // LANE_AVOID_PASS_MS: straight drive in the other lane
+    int pass_ms=1500;    // LANE_AVOID_PASS_MS: straight drive in the other lane (asked: 1-2 s)
     int rearm_ms=5000;   // LANE_AVOID_REARM_MS: time allowed to find the lane pair again
 };
-
-// Straight frames in a row needed before an avoidance (also the minimum for straight_diff).
-constexpr std::size_t kAvoidMinStraightFrames=15;
 
 // Runs the whole manoeuvre and returns with the motors stopped. straight_diff is
 // right-minus-left PWM that kept the car straight just before the obstacle
@@ -307,38 +304,33 @@ int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording
                 command.lane_width,command.yellow_clearance,command.kappa_guard);
             last_reason=command.reason;
         }
-        if(avoid.enabled&&!diagnostic&&driving&&valid&&sent) {
-            // Straight = no curve seen by the fit (|FF| < 0.3), no curve slow-down by the
-            // gearbox (speed_fraction >= 0.5) and no strong steering (|kappa| <= 0.5).
-            // The FF test alone also passed most curve frames (kappa_ff is 0 without a
-            // fit): in the recorded runs 6417 of its 10774 "straight" frames had a curve
-            // slow-down or |kappa| > 0.5, and their PWM differences spoiled straight_diff.
-            // The first second after a start is exempt from the speed test: the gearbox
-            // starts at speed 0 and ramps up (0.01 -> 1.0 over frames 7-20 in
-            // lane_run_1298449), and the start itself always is on a straight pair.
-            // Without this an obstacle 55 cm from the start got only 12 straight frames.
-            const bool starting=Clock::now()-drive_started<1s;
-            const bool straight=(!command.curve_fit||std::abs(command.kappa_ff)<.3)&&
-                (starting||command.speed_fraction>=.5)&&std::abs(command.kappa)<=.5;
-            if(straight) {
-                straight_diffs.push_back(wheels.right-wheels.left);
-                if(straight_diffs.size()>30)straight_diffs.pop_front();
-            } else straight_diffs.clear();
+        if(avoid.enabled&&!diagnostic&&driving&&sent) {
+            // The obstacle is expected within about 1 m of the start, i.e. on the start
+            // straight a second or two after starting. So no "settled straight" streak
+            // is required (it stopped the first test, lane_run_1298449: 12 of 15 frames).
+            // Right-minus-left PWM of the last <=30 driven frames, to drive straight blind.
+            straight_diffs.push_back(wheels.right-wheels.left);
+            if(straight_diffs.size()>30)straight_diffs.pop_front();
             if(ultrasonic_cm>0&&ultrasonic_cm<=avoid.trigger_cm) {
-                // Too few straight frames in a row: no reliable straight PWM difference
-                // (or not really on a straight yet). Stop rather than drive blind.
-                if(!straight||straight_diffs.size()<kAvoidMinStraightFrames) {
+                // Only a clear curve stops instead of avoiding. In the first 2.5 s of the
+                // recorded runs that started on a clean straight, |kappa| stayed <= 0.55
+                // and |FF| >= 0.5 appeared in at most 2 of ~73 frames; inside curves both
+                // are well above these limits.
+                const bool curve=std::abs(command.kappa_ff)>=.5||std::abs(command.kappa)>.8;
+                if(curve) {
                     motors.stop();
-                    std::fprintf(stderr,"Obstacle at %.1f cm, not on a settled straight (ff=%+.3f speed=%.2f k=%+.3f straight_frames=%zu). Stopping.\n",
-                                 ultrasonic_cm,command.kappa_ff,command.speed_fraction,command.kappa,straight_diffs.size());
+                    std::fprintf(stderr,"Obstacle at %.1f cm in a curve (ff=%+.3f k=%+.3f). Stopping.\n",
+                                 ultrasonic_cm,command.kappa_ff,command.kappa);
                     return 1;
                 }
                 double diff=0;
                 for(int value:straight_diffs)diff+=value;
                 diff/=double(straight_diffs.size());
-                diff=std::clamp(diff,-30.0,30.0);
+                // Start-straight averages in the recorded runs were -8..+8; a larger value
+                // is lane-centring steering, not the straight-driving difference.
+                diff=std::clamp(diff,-10.0,10.0);
                 const int avoid_pwm=avoid.pwm>0?avoid.pwm:pwm;
-                std::printf("Obstacle at %.1f cm on a straight (frame %u). Avoiding: PWM=%d straight_diff=%+.1f from %zu frames\n",
+                std::printf("Obstacle at %.1f cm (frame %u). Avoiding: PWM=%d straight_diff=%+.1f from %zu frames\n",
                             ultrasonic_cm,sequence,avoid_pwm,diff,straight_diffs.size());
                 if(!avoid_obstacle(motors,*ultrasonic,avoid,avoid_pwm,diff))return 1;
                 std::puts("Avoid finished. Stopped; looking for the lane pair again as at startup.");
