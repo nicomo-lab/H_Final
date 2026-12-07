@@ -136,7 +136,9 @@ struct AvoidParams {
     // 400 x sqrt(28/5) = 950 ms. With ~32 cm/s the turn angle reaches ~53 degrees, where
     // the small-angle rule slightly overestimates the shift: 1000 ms may be needed.
     int turn_ms=950;
-    int pass_ms=2000;    // LANE_AVOID_PASS_MS: straight drive in the other lane (asked: 1-2 s)
+    // LANE_AVOID_PASS_MS: straight drive in the other lane. Third track test (turn 950 ms):
+    // the move over and the return were right, the 2000 ms straight was a bit long.
+    int pass_ms=1000;
     int rearm_ms=5000;   // LANE_AVOID_REARM_MS: time allowed to find the lane pair again
 };
 
