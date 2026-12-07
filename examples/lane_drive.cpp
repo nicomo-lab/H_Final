@@ -131,6 +131,9 @@ struct AvoidParams {
     int rearm_ms=5000;   // LANE_AVOID_REARM_MS: time allowed to find the lane pair again
 };
 
+// Straight frames in a row needed before an avoidance (also the minimum for straight_diff).
+constexpr std::size_t kAvoidMinStraightFrames=15;
+
 // Runs the whole manoeuvre and returns with the motors stopped. straight_diff is
 // right-minus-left PWM that kept the car straight just before the obstacle
 // (this car needs a difference to go straight). Returns false if it was cut short.
@@ -301,22 +304,29 @@ int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording
             last_reason=command.reason;
         }
         if(avoid.enabled&&!diagnostic&&driving&&valid&&sent) {
-            // Same "straight" test as the agreed design: no curve fit, or |FF| < 0.3.
-            const bool straight=!command.curve_fit||std::abs(command.kappa_ff)<.3;
+            // Straight = no curve seen by the fit (|FF| < 0.3), no curve slow-down by the
+            // gearbox (speed_fraction >= 0.5) and no strong steering (|kappa| <= 0.5).
+            // The FF test alone also passed most curve frames (kappa_ff is 0 without a
+            // fit): in the recorded runs 6417 of its 10774 "straight" frames had a curve
+            // slow-down or |kappa| > 0.5, and their PWM differences spoiled straight_diff.
+            const bool straight=(!command.curve_fit||std::abs(command.kappa_ff)<.3)&&
+                command.speed_fraction>=.5&&std::abs(command.kappa)<=.5;
             if(straight) {
                 straight_diffs.push_back(wheels.right-wheels.left);
                 if(straight_diffs.size()>30)straight_diffs.pop_front();
             } else straight_diffs.clear();
             if(ultrasonic_cm>0&&ultrasonic_cm<=avoid.trigger_cm) {
-                if(!straight) {
+                // Too few straight frames in a row: no reliable straight PWM difference
+                // (or not really on a straight yet). Stop rather than drive blind.
+                if(!straight||straight_diffs.size()<kAvoidMinStraightFrames) {
                     motors.stop();
-                    std::fprintf(stderr,"Obstacle at %.1f cm outside a straight (ff=%+.3f). Stopping.\n",
-                                 ultrasonic_cm,command.kappa_ff);
+                    std::fprintf(stderr,"Obstacle at %.1f cm, not on a settled straight (ff=%+.3f speed=%.2f k=%+.3f straight_frames=%zu). Stopping.\n",
+                                 ultrasonic_cm,command.kappa_ff,command.speed_fraction,command.kappa,straight_diffs.size());
                     return 1;
                 }
                 double diff=0;
                 for(int value:straight_diffs)diff+=value;
-                if(!straight_diffs.empty())diff/=double(straight_diffs.size());
+                diff/=double(straight_diffs.size());
                 diff=std::clamp(diff,-30.0,30.0);
                 const int avoid_pwm=avoid.pwm>0?avoid.pwm:pwm;
                 std::printf("Obstacle at %.1f cm on a straight (frame %u). Avoiding: PWM=%d straight_diff=%+.1f from %zu frames\n",
