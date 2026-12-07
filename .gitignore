@@ -1,0 +1,17 @@
+# Build output (rebuilt by build.cmd / the QNX IDE)
+build/
+
+# Local Claude / editor settings
+.claude/
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Drive recordings: only each run's trace.csv is shared (images and videos are large)
+runs/**
+!runs/*/
+!runs/*/trace.csv
+
+# Partial downloads from tools/fetch_run.py
+*.part

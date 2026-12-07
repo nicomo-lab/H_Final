@@ -1,0 +1,91 @@
+Duckietown source references for the QNX C++ implementation
+2026-12-01
+
+Official runtime pipeline
+duckietown/dt-core ente
+0b91e7da68a9cdbb6df9ab7183ce5c3ecf47b077
+packages/line_detector/src/line_detector_node.py
+packages/ground_projection/src/ground_projection_node.py
+packages/lane_filter/src/lane_filter_node.py
+
+Official computer vision library
+duckietown/lib-dt-computer-vision ente
+9a7eb2f53241bb2e4424e853fe3967d693790e23
+src/dt_computer_vision/line_detection/line_detector.py
+src/dt_computer_vision/ground_projection/ground_projector.py
+
+Official state estimation library
+duckietown/lib-dt-state-estimation ente
+e4f4a70f6cde165c34905331acc84f8cb030cdab
+src/dt_state_estimation/lane_filter/lane_filter.py
+
+Pure Pursuit implementation by Soroush Saryazdi
+saryazdi/pp-navigation v1
+239608d9d585fdecf5c241e109424cce71a5031a
+packages/pure_pursuit_lfv/src/pure_pursuit_controller_node.py
+packages/pure_pursuit_lfv/include/pure_pursuit/utils.py
+packages/my_lane_filter/include/my_lane_filter/my_lane_filter.py
+The pure_pursuit_lfv package.xml declares GPLv3.
+See upstream-pure-pursuit-package.xml and COPYING.GPL-3.0.txt.
+Duckietown's supplied software terms summary is preserved as LICENSE 2.0.pdf.
+
+Mapping
+dt_segments.hpp transcribes colour filtering, Canny/Hough segments and normals.
+dt_projection.hpp implements rectification, normalized homography projection and inverse.
+dt_control.hpp implements segment votes, histogram update/inliers, path offsets,
+target normalization, Pure Pursuit, turn detection and quadratic gearbox.
+curve_follow.hpp connects these stages to camera frames and route selection.
+drive_controller.hpp adapts linear/angular commands to the existing PWM interface.
+
+Explicit adaptations
+- OUTER prioritises white. INNER prioritises yellow, as requested by the user.
+- The selected lane's white-side relation is learned at the initial pair.
+  Coordinates are mirrored into Duckietown's white-right/yellow-left convention.
+- No accepted current segment means stop. Upstream's previous-target fallback is disabled
+  because the user required stopping when reliable boundaries are lost.
+- Existing 5-consecutive-pair start, initial motor stop, one-second delay, fresh-frame
+  guard and 300ms failure exit are retained.
+- Inlier alpha is configured to 4 rather than upstream's active value 1. The upstream
+  my_lane_filter.py also contains the alternative value 4 as a comment. At 1 the saved
+  failure frame retained only one segment and produced no target; 4 retained a connected
+  set and passed the saved-frame checks. This remains an initial track setting.
+- Stripe widths are estimated in lane-width units during initial pair calibration.
+  Track YAML can override them. Duckietown's physical tape widths are not assumed.
+- Measured H/K/D calibration can be supplied. Without it, the existing approximate
+  two-boundary projection is used and explicitly identified as approximate.
+- No measured wheel odometry is available. Prediction uses zero translational/angular
+  displacement and time-scaled diffusion. PWM is never treated as measured velocity.
+- Source per-update gearbox steps are scaled to elapsed time at a 30Hz reference.
+- Source velocities are mapped onto the existing PWM range. Physical wheel-track and
+  PWM-to-speed calibration are still unmeasured. Existing PWM smoothing is retained.
+- Only the source's lane-following pipeline is included. Unrelated object detection,
+  vehicle avoidance, ROS messaging and Docker launch infrastructure are outside this task.
+- Numerical zero-length/division and histogram upper-bound cases are rejected safely.
+
+Verification
+Python source classes are loaded from the pinned checkouts for numerical comparison.
+Detector line sets and normals match on all three supplied screenshots.
+All four colour/endpoint vote branches, histogram posterior/peak, path offsets,
+target calculation, Pure Pursuit, gearbox and projection checks match.
+Native tests use OpenCV 4.5.4; the Python reference wheel uses 4.5.5.
+QNX builds use the project's static OpenCV 4.12 libraries.
+Full continuous camera/vehicle validation remains outstanding.
+
+2026-12-02 v13 update
+- The supported yellow-left/white-right lane now prioritises filtered yellow,
+  matching pp-navigation computeTargetPoint. Observed white is the fallback.
+- Startup road brightness uses grayscale luminance rather than HSV maximum V.
+- Preview separates gray detection candidates from accepted color segments.
+- A 221-frame actual drive replay still shows late steering in the first curve.
+  Priority correction does not establish a successful curve or full lap.
+
+2026-12-02 v14 connected boundary selection
+- Yellow and white detection masks are exclusive after dilation.
+- An image-space tape association layer follows connected observed fragments,
+  seeded from startup calibration. It does not propagate commands through missing frames.
+- Path points use the associated tape fragments, including bends, rather than
+  only the straight-pose histogram inliers. The histogram still estimates pose.
+- Tape width, acquisition surroundings, ambiguity and minimum observed extent
+  gate path support. These are new project-specific modifications.
+- H, camera focal assumptions, lookahead and PWM conversion remain unchanged.
+- Offline replay and direction checks do not establish closed-loop driving success.

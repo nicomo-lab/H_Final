@@ -1,0 +1,33 @@
+﻿<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<?fileVersion 4.0.0?>
+<cproject storage_type_id="org.eclipse.cdt.core.XmlProjectDescriptionStorage">
+  <storageModule moduleId="org.eclipse.cdt.core.settings">
+    <cconfiguration id="Raspbot_QNX_Pi5.aarch64le.debug">
+      <storageModule buildSystemId="org.eclipse.cdt.managedbuilder.core.configurationDataProvider" id="Raspbot_QNX_Pi5.aarch64le.debug" moduleId="org.eclipse.cdt.core.settings" name="AARCH64 LE Debug">
+        <externalSettings />
+        <extensions>
+          <extension id="com.qnx.tools.ide.qde.core.QDEBynaryParser" point="org.eclipse.cdt.core.BinaryParser" />
+          <extension id="org.eclipse.cdt.core.GCCErrorParser" point="org.eclipse.cdt.core.ErrorParser" />
+          <extension id="org.eclipse.cdt.core.GmakeErrorParser" point="org.eclipse.cdt.core.ErrorParser" />
+        </extensions>
+      </storageModule>
+      <storageModule moduleId="cdtBuildSystem" version="4.0.0">
+        <configuration buildArtefactType="org.eclipse.cdt.build.core.buildArtefactType.exe" buildProperties="org.eclipse.cdt.build.core.buildType=org.eclipse.cdt.build.core.buildType.debug" cleanCommand="rm -rf" description="QNX SDP 8.0 aarch64le executable examples" id="Raspbot_QNX_Pi5.aarch64le.debug" name="AARCH64 LE Debug" parent="org.eclipse.cdt.build.core.prefbase.cfg">
+          <folderInfo id="Raspbot_QNX_Pi5.aarch64le.debug.root" name="/" resourcePath="">
+            <toolChain id="Raspbot_QNX_Pi5.aarch64le.debug.tools" name="Makefile" superClass="org.eclipse.cdt.build.core.prefbase.toolchain">
+              <targetPlatform id="Raspbot_QNX_Pi5.aarch64le.debug.platform" name="QNX AARCH64 Little Endian" />
+              <builder arguments="/d /c build.cmd" autoBuildTarget="all" buildPath="${workspace_loc:/Raspbot_QNX_Pi5}" cleanBuildTarget="clean" command="C:/Windows/System32/cmd.exe" enableAutoBuild="false" enableCleanBuild="true" enabledIncrementalBuild="true" id="Raspbot_QNX_Pi5.aarch64le.debug.make" incrementalBuildTarget="all" managedBuildOn="false" name="Make" superClass="org.eclipse.cdt.build.core.settings.default.builder" />
+            </toolChain>
+          </folderInfo>
+          <sourceEntries>
+            <entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="examples" />
+            <entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="src" />
+          </sourceEntries>
+        </configuration>
+      </storageModule>
+    </cconfiguration>
+  </storageModule>
+  <storageModule moduleId="cdtBuildSystem" version="4.0.0">
+    <project id="Raspbot_QNX_Pi5.makefile" name="Raspbot_QNX_Pi5" />
+  </storageModule>
+</cproject>
