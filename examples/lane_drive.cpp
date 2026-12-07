@@ -114,7 +114,8 @@ private:
 };
 
 // 2026-12-07 obstacle avoidance (LANE_AVOID=1; default 0 leaves driving unchanged).
-// When the front ultrasonic sees something within trigger_cm outside a curve, the
+// When the front ultrasonic sees something within trigger_cm outside a curve (in a
+// curve the reading is ignored and lane following continues), the
 // car runs a fixed, timed S-manoeuvre to the left lane, drives straight, and runs
 // the mirror S back. The camera is not used for steering during the manoeuvre.
 // Afterwards the car stops and the lane follower starts over exactly as at startup
@@ -186,6 +187,7 @@ int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording
     PathDriveController controller(drive_params);
     // Right-minus-left PWM of recent straight frames, used to drive straight blind.
     std::deque<int> straight_diffs;
+    bool curve_ignore_logged=false;  // one console line per close reading ignored in a curve
     bool rearming=false;  // stopped after an avoidance, waiting for the lane pair again
     WheelCommand last_wheels{0,0};
     auto arm_deadline=Clock::now()+5s;
@@ -318,18 +320,21 @@ int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording
             // Right-minus-left PWM of the last <=30 driven frames, to drive straight blind.
             straight_diffs.push_back(wheels.right-wheels.left);
             if(straight_diffs.size()>30)straight_diffs.pop_front();
-            if(ultrasonic_cm>0&&ultrasonic_cm<=avoid.trigger_cm) {
-                // Only a clear curve stops instead of avoiding. In the first 2.5 s of the
-                // recorded runs that started on a clean straight, |kappa| stayed <= 0.55
-                // and |FF| >= 0.5 appeared in at most 2 of ~73 frames; inside curves both
-                // are well above these limits.
-                const bool curve=std::abs(command.kappa_ff)>=.5||std::abs(command.kappa)>.8;
-                if(curve) {
-                    motors.stop();
-                    std::fprintf(stderr,"Obstacle at %.1f cm in a curve (ff=%+.3f k=%+.3f). Stopping.\n",
-                                 ultrasonic_cm,command.kappa_ff,command.kappa);
-                    return 1;
-                }
+            const bool near=ultrasonic_cm>0&&ultrasonic_cm<=avoid.trigger_cm;
+            // Clear curve: |FF| >= 0.5 or |kappa| > 0.8. In the first 2.5 s of the recorded
+            // runs that started on a clean straight, |kappa| stayed <= 0.55 and |FF| >= 0.5
+            // appeared in at most 2 of ~73 frames; inside curves both are well above.
+            const bool curve=std::abs(command.kappa_ff)>=.5||std::abs(command.kappa)>.8;
+            // 2026-12-07: in a curve the distance is ignored and lane following goes on.
+            // Obstacles are placed only on straights, and the track's guard walls stand
+            // ahead of the car in curves (it used to stop and end the run there).
+            if(near&&curve&&!curve_ignore_logged) {
+                std::printf("Ultrasonic %.1f cm ignored in a curve (ff=%+.3f k=%+.3f)\n",
+                            ultrasonic_cm,command.kappa_ff,command.kappa);
+                curve_ignore_logged=true;
+            }
+            if(!near)curve_ignore_logged=false;  // log again for the next close reading
+            if(near&&!curve) {
                 double diff=0;
                 for(int value:straight_diffs)diff+=value;
                 diff/=double(straight_diffs.size());
