@@ -138,6 +138,7 @@ python -I tools/replay_ff_share.py runs/lane_run_3977260/trace.csv
 | `LANE_CURVE_OVERRIDE` / `LANE_CURVE_OVERRIDE_WHITE` | 12 / 30 | 조준점이 반대쪽이어도 FF를 섞는 옆 거리 한계(차로 폭 %) |
 | `LANE_PWM_SLEW` / `LANE_KAPPA_TAU_MS` | 180 / 80 | 바퀴 PWM 변화 제한 / 곡률 필터 |
 | `LANE_LEFT_BIAS` / `LANE_RIGHT_BIAS` | 0 / 0 | 좌우 바퀴 PWM 보정 |
+| `LANE_AVOID` | 0 | 1이면 장애물 회피 (초음파 자동 켜짐). 세부 값은 DRIVING_GUIDE 맨 아래 |
 
 ### 규칙
 

@@ -113,12 +113,69 @@ private:
     bool stopped_ = false;
 };
 
+// 2026-12-07 obstacle avoidance (LANE_AVOID=1; default 0 leaves driving unchanged).
+// When the front ultrasonic sees something within trigger_cm on a straight, the
+// car runs a fixed, timed S-manoeuvre to the left lane, drives straight, and runs
+// the mirror S back. The camera is not used for steering during the manoeuvre.
+// Afterwards the car stops and the lane follower starts over exactly as at startup
+// (new Follower, stable yellow-left/white-right pair required).
+// The times and PWM values below are starting values, not measured on the track.
+struct AvoidParams {
+    bool enabled=false;
+    int trigger_cm=20;   // LANE_AVOID_CM: start the manoeuvre at or below this distance
+    int stop_cm=10;      // LANE_AVOID_STOP_CM: stop if this close during the manoeuvre (0 = off)
+    int pwm=0;           // LANE_AVOID_PWM: speed during the manoeuvre (0 = run base PWM)
+    int steer=30;        // LANE_AVOID_STEER: PWM added to one wheel and taken from the other in turns
+    int turn_ms=400;     // LANE_AVOID_TURN_MS: length of each of the four turn steps
+    int pass_ms=2000;    // LANE_AVOID_PASS_MS: straight drive in the other lane
+    int rearm_ms=5000;   // LANE_AVOID_REARM_MS: time allowed to find the lane pair again
+};
+
+// Runs the whole manoeuvre and returns with the motors stopped. straight_diff is
+// right-minus-left PWM that kept the car straight just before the obstacle
+// (this car needs a difference to go straight). Returns false if it was cut short.
+bool avoid_obstacle(Motors& motors,const Ultrasonic& ultrasonic,const AvoidParams& avoid,
+                    int pwm,double straight_diff) {
+    struct Step { const char* name; int ms; int turn; };  // turn: +1 left, -1 right, 0 straight
+    const Step steps[]={
+        {"OUT_LEFT",avoid.turn_ms,+1},{"ALIGN_RIGHT",avoid.turn_ms,-1},
+        {"PASS",avoid.pass_ms,0},
+        {"BACK_RIGHT",avoid.turn_ms,-1},{"ALIGN_LEFT",avoid.turn_ms,+1}};
+    const double left=pwm-straight_diff/2,right=pwm+straight_diff/2;
+    for(const auto& step:steps) {
+        // Same sign as PathDriveController: the faster right wheel turns the car left.
+        const int l=std::clamp(int(std::lround(left-step.turn*avoid.steer)),0,150);
+        const int r=std::clamp(int(std::lround(right+step.turn*avoid.steer)),0,150);
+        std::printf("Avoid %s %d ms PWM=%d/%d\n",step.name,step.ms,l,r);
+        const auto end=Clock::now()+std::chrono::milliseconds(step.ms);
+        while(Clock::now()<end) {
+            if(interrupted){motors.stop();return false;}
+            if(!motors.drive(l,r)){motors.stop();return false;}
+            if(avoid.stop_cm>0) {
+                const auto reading=ultrasonic.latest();
+                if(reading.valid&&Clock::now()-reading.at<300ms&&reading.cm<=avoid.stop_cm) {
+                    motors.stop();
+                    std::fprintf(stderr,"Avoid: %.1f cm during %s. Stopping.\n",reading.cm,step.name);
+                    return false;
+                }
+            }
+            std::this_thread::sleep_for(20ms);
+        }
+    }
+    return motors.stop();
+}
+
 
 int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording,
                 int pwm, int seconds, bool diagnostic, int left_bias, int right_bias,
-                PathDriveParams drive_params,const Ultrasonic* ultrasonic,int gap_hold_ms) {
-    curve::Follower follower;
+                PathDriveParams drive_params,const Ultrasonic* ultrasonic,int gap_hold_ms,
+                const AvoidParams& avoid) {
+    // Pointer so the avoidance can start the lane follower over from scratch.
+    auto follower=std::make_unique<curve::Follower>();
     PathDriveController controller(drive_params);
+    // Right-minus-left PWM of recent straight frames, used to drive straight blind.
+    std::deque<int> straight_diffs;
+    bool rearming=false;  // stopped after an avoidance, waiting for the lane pair again
     WheelCommand last_wheels{0,0};
     auto arm_deadline=Clock::now()+5s;
     auto diagnostic_deadline=Clock::now()+std::chrono::seconds(seconds);
@@ -135,7 +192,12 @@ int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording
     } summary{frames,valid_frames};
     while(!interrupted) {
         recording.check();
-        const auto deadline=diagnostic?diagnostic_deadline:(driving?drive_deadline:arm_deadline);
+        // drive_deadline is max() until the first start, so min() changes nothing then.
+        const auto deadline=diagnostic?diagnostic_deadline:(driving?drive_deadline:std::min(arm_deadline,drive_deadline));
+        if(rearming&&Clock::now()>=deadline){
+            if(Clock::now()>=drive_deadline){std::puts("Test duration finished.");return 0;}
+            std::fputs("Lane pair not found again after avoidance. Stopping.\n",stderr);return 1;
+        }
         if(Clock::now()>=deadline){
             std::puts(diagnostic?"Diagnostic finished: no motor commands sent.":
                 driving?"Test duration finished.":"No stable pair / ground initialization failed.");
@@ -156,7 +218,7 @@ int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording
         const bool fresh=vision_start-frame.received<kFrameTimeout;
         cv::Mat annotated;
         curve::Command command;
-        if(fresh)command=follower.update(frame.bgr,(diagnostic||recording.enabled())?&annotated:nullptr,frame.received);
+        if(fresh)command=follower->update(frame.bgr,(diagnostic||recording.enabled())?&annotated:nullptr,frame.received);
         else command.reason="STALE_FRAME";
         const auto vision_end=Clock::now();
         if(command.ok)++valid_frames;
@@ -194,7 +256,10 @@ int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording
                         if(!driving){
                             started_driving=driving=true;
                             drive_started=decision_time;
-                            drive_deadline=drive_started+std::chrono::seconds(seconds);
+                            // After an avoidance the run keeps its original end time.
+                            if(drive_deadline==Clock::time_point::max())
+                                drive_deadline=drive_started+std::chrono::seconds(seconds);
+                            rearming=false;
                         }
                     }
                 }
@@ -205,14 +270,13 @@ int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording
             sequence,static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(frame.received.time_since_epoch()).count()),
             fresh,command.reason,command.mode,command.matches,command.target.x,command.target.y,command.kappa,wheels.left,wheels.right,command.predicted,command.d,command.phi,command.confidence,command.speed_fraction,command.steering_gain);
         using Milliseconds=std::chrono::duration<double,std::milli>;
-        // Logged only for now; the avoidance manoeuvre is not implemented yet.
         // -1 = sensor off or nothing in range, otherwise median distance in cm.
         double ultrasonic_cm=-1;
         if(ultrasonic){
             const auto reading=ultrasonic->latest();
             if(reading.valid&&Clock::now()-reading.at<300ms)ultrasonic_cm=reading.cm;
         }
-        recording.write(sequence,frame.bgr,annotated,row,command,follower,
+        recording.write(sequence,frame.bgr,annotated,row,command,*follower,
             Milliseconds(vision_start-frame.received).count(),
             Milliseconds(vision_end-vision_start).count(),
             Milliseconds(decision_time-frame.received).count(),sent,ultrasonic_cm);
@@ -236,6 +300,37 @@ int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording
                 command.lane_width,command.yellow_clearance,command.kappa_guard);
             last_reason=command.reason;
         }
+        if(avoid.enabled&&!diagnostic&&driving&&valid&&sent) {
+            // Same "straight" test as the agreed design: no curve fit, or |FF| < 0.3.
+            const bool straight=!command.curve_fit||std::abs(command.kappa_ff)<.3;
+            if(straight) {
+                straight_diffs.push_back(wheels.right-wheels.left);
+                if(straight_diffs.size()>30)straight_diffs.pop_front();
+            } else straight_diffs.clear();
+            if(ultrasonic_cm>0&&ultrasonic_cm<=avoid.trigger_cm) {
+                if(!straight) {
+                    motors.stop();
+                    std::fprintf(stderr,"Obstacle at %.1f cm outside a straight (ff=%+.3f). Stopping.\n",
+                                 ultrasonic_cm,command.kappa_ff);
+                    return 1;
+                }
+                double diff=0;
+                for(int value:straight_diffs)diff+=value;
+                if(!straight_diffs.empty())diff/=double(straight_diffs.size());
+                diff=std::clamp(diff,-30.0,30.0);
+                const int avoid_pwm=avoid.pwm>0?avoid.pwm:pwm;
+                std::printf("Obstacle at %.1f cm on a straight (frame %u). Avoiding: PWM=%d straight_diff=%+.1f from %zu frames\n",
+                            ultrasonic_cm,sequence,avoid_pwm,diff,straight_diffs.size());
+                if(!avoid_obstacle(motors,*ultrasonic,avoid,avoid_pwm,diff))return 1;
+                std::puts("Avoid finished. Stopped; looking for the lane pair again as at startup.");
+                follower=std::make_unique<curve::Follower>();
+                controller.reset();
+                driving=false;rearming=true;announced=false;failure_saved=false;
+                arm_deadline=Clock::now()+std::chrono::milliseconds(avoid.rearm_ms);
+                last_wheels={0,0};straight_diffs.clear();history.clear();previous_valid.release();
+                continue;
+            }
+        }
         if(diagnostic) {
             if(command.ok)last_valid=Clock::now();
             if(command.ok&&!driving) {
@@ -250,7 +345,7 @@ int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording
         if(!valid) {
             if(driving) {
                 if(!failure_saved) {
-                    recording.failure(previous_valid,frame.bgr,history,follower);
+                    recording.failure(previous_valid,frame.bgr,history,*follower);
                     failure_saved=true;
                 }
                 if(Clock::now()-last_valid>300ms) {
@@ -326,9 +421,32 @@ int main(int argc, char** argv) {
         std::fputs("LANE_GAP_HOLD_MS must be 0..250.\n",stderr);
         return 1;
     }
+    AvoidParams avoid;
+    {
+        auto read_env=[](const char* name,int minimum,int maximum,int& value){
+            const char* text=std::getenv(name);
+            if(text&&!parse_number(text,minimum,maximum,value)){
+                std::fprintf(stderr,"%s must be %d..%d.\n",name,minimum,maximum);return false;
+            }
+            return true;
+        };
+        int enabled=0;
+        if(!read_env("LANE_AVOID",0,1,enabled)||!read_env("LANE_AVOID_CM",5,100,avoid.trigger_cm)||
+           !read_env("LANE_AVOID_STOP_CM",0,50,avoid.stop_cm)||!read_env("LANE_AVOID_PWM",0,150,avoid.pwm)||
+           !read_env("LANE_AVOID_STEER",0,70,avoid.steer)||!read_env("LANE_AVOID_TURN_MS",50,3000,avoid.turn_ms)||
+           !read_env("LANE_AVOID_PASS_MS",0,10000,avoid.pass_ms)||!read_env("LANE_AVOID_REARM_MS",500,10000,avoid.rearm_ms))
+            return 1;
+        if(avoid.pwm!=0&&avoid.pwm<60){std::fputs("LANE_AVOID_PWM must be 0 or 60..150.\n",stderr);return 1;}
+        if(avoid.stop_cm>=avoid.trigger_cm){std::fputs("LANE_AVOID_STOP_CM must be below LANE_AVOID_CM.\n",stderr);return 1;}
+        avoid.enabled=enabled!=0;
+    }
     std::puts("Lane build: paired-boundary-center");
     std::printf("Mode=%s left_bias=%d right_bias=%d\n",diagnostic?"DIAGNOSTIC - NO MOTOR I2C":"DRIVE",left_bias,right_bias);
     std::printf("Drive slew=%d PWM/s kappa_tau=%d ms deadband=%d restart_from_zero=%d gap_hold=%d ms\n",slew,tau_ms,deadband,restart_from_zero,gap_hold_ms);
+    if(avoid.enabled)
+        std::printf("Avoid=ON trigger=%d cm stop=%d cm pwm=%d steer=%d turn=%d ms pass=%d ms rearm=%d ms\n",
+                    avoid.trigger_cm,avoid.stop_cm,avoid.pwm>0?avoid.pwm:pwm,avoid.steer,avoid.turn_ms,avoid.pass_ms,avoid.rearm_ms);
+    else std::puts("Avoid=OFF (LANE_AVOID=1 turns it on)");
     for(const char* name:{"LANE_CURVE_FF","LANE_CURVE_RANGE","LANE_CURVE_OVERRIDE","LANE_CURVE_OVERRIDE_WHITE","LANE_GAIN_MIN","LANE_GAIN_MAX","LANE_GAIN_RATE","LANE_TRIM_TAU_MS","LANE_TRIM_LIMIT","LANE_TRIM_GATE","LANE_TRIM_HOLD_MS","LANE_TRIM_STEADY","LANE_FF_HOLD_MS","LANE_FF_HOLD_STRAIGHT","LANE_EARLY_SLOW","LANE_EARLY_HOLD_MS","LANE_FF_FULL","LANE_BOUNDARY_SMOOTH","LANE_PATH_CURVE","LANE_AIM_REJECT_MS","LANE_TRIM_PAIRED","LANE_BOUNDARY_PATH","LANE_WIDTH_LEARN","LANE_YELLOW_GUARD","LANE_GUARD_GAIN"}){
         const char* value=std::getenv(name);
         std::printf("%s=%s ",name,value?value:"default");
@@ -365,7 +483,8 @@ int main(int argc, char** argv) {
     std::printf("Looking for yellow centerline and white outer boundary in an NV12 frame. Base PWM=%d.\n", pwm);
     // Front ultrasonic ranging (LANE_ULTRASONIC=1 turns it on). A missing sensor
     // only disables the distance column; lane following is unchanged either way.
-    int ultrasonic_on=0;  // 2026-12-07: off by default, as in the 31 s run
+    // 2026-12-07: off by default, as in the 31 s run; LANE_AVOID=1 turns it on.
+    int ultrasonic_on=avoid.enabled?1:0;
     const char* ultrasonic_text=std::getenv("LANE_ULTRASONIC");
     if(ultrasonic_text && !parse_number(ultrasonic_text,0,1,ultrasonic_on)) {
         std::fputs("LANE_ULTRASONIC must be 0 or 1.\n",stderr);
@@ -375,13 +494,18 @@ int main(int argc, char** argv) {
     Ultrasonic ultrasonic;
     const bool ultrasonic_ready=ultrasonic_on&&ultrasonic.start();
     if(ultrasonic_on&&!ultrasonic_ready)std::perror("Ultrasonic disabled (GPIO 23/24 via /dev/gpio/msg)");
-    std::printf("Ultrasonic=%s (logged as us= and ultrasonic_cm; no avoidance yet)\n",ultrasonic_ready?"ON":"OFF");
+    std::printf("Ultrasonic=%s (logged as us= and ultrasonic_cm)\n",ultrasonic_ready?"ON":"OFF");
+    if(avoid.enabled&&!ultrasonic_ready&&!diagnostic) {
+        std::fputs("LANE_AVOID=1 needs the ultrasonic sensor (and LANE_ULTRASONIC not 0). Not driving.\n",stderr);
+        camera_stop_viewfinder(camera);camera_close(camera);
+        return 1;
+    }
     int result = 1;
     std::unique_ptr<DiagnosticRecording> recording;
     try {
         recording=std::make_unique<DiagnosticRecording>();
         result = follow_lane(capture, motors, *recording, pwm, seconds, diagnostic, left_bias, right_bias, drive_params,
-                             ultrasonic_ready?&ultrasonic:nullptr,gap_hold_ms);
+                             ultrasonic_ready?&ultrasonic:nullptr,gap_hold_ms,avoid);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "Lane processing failed: %s\n", error.what());
     }
