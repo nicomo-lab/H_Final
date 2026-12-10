@@ -17,6 +17,7 @@ Duckietown의 선분 검출·차로 추정·Pure Pursuit·Gearbox 계산을 C++�
 - QNX SDP 8.0 (Windows). `build.cmd`는 SDK 위치를 `C:\Users\user\qnx800_2`로 가정합니다. 다른 위치면 `build.cmd` 첫 `call` 줄을 고칩니다.
 - QNX Momentics IDE에서 이 폴더를 프로젝트로 엽니다(`.project`, `.cproject` 포함).
 - PC와 보드를 유선으로 연결합니다. 실행 설정의 보드 주소는 `192.168.137.2`입니다(PC 쪽은 192.168.137.1).
+  - 휴대폰 핫스팟(Wi-Fi)으로 연결하려면 [WIFI_HOTSPOT.md](WIFI_HOTSPOT.md)를 따릅니다.
 - 차량을 바깥 차로의 **직선**에 노란선이 왼쪽, 흰선이 오른쪽에 보이도록 둡니다.
 
 ### 2. 빌드

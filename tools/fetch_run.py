@@ -21,8 +21,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / "python_deps"))
 import paramiko
 from PIL import Image
+from pi_host import pi_host
 
-HOST = "192.168.137.2"
+HOST = pi_host()
 USER = "qnxuser"
 ROOT = Path(__file__).resolve().parent.parent / "runs"
 RECENT = 3  # recordings "all" looks at, newest first by CSV time on the board
@@ -151,6 +152,7 @@ def main():
     client = paramiko.SSHClient()
     client.load_system_host_keys()
     client.set_missing_host_key_policy(paramiko.RejectPolicy())
+    print(f"Connecting to {HOST}")
     client.connect(HOST, username=USER, password=password,
                    allow_agent=False, look_for_keys=False, timeout=5)
     try:

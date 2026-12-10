@@ -15,3 +15,9 @@ runs/**
 
 # Partial downloads from tools/fetch_run.py
 *.part
+
+# Pi address found by tools/find_pi.py (differs per PC and network)
+tools/pi_host.txt
+
+# Never commit the hotspot password
+wpa_supplicant.conf

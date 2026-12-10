@@ -9,13 +9,16 @@ from PIL import Image, ImageDraw, ImageTk
 
 sys.path.insert(0, str(Path(__file__).parent / "python_deps"))
 import paramiko
+from pi_host import pi_host
+
+HOST = pi_host()
 
 if "QNX_PREVIEW_PASSWORD" not in os.environ:
     import getpass
     os.environ["QNX_PREVIEW_PASSWORD"] = getpass.getpass("QNX qnxuser password: ")
 root = tk.Tk()
 root.title("QNX Lane Preview v14 - unit 4")
-status = tk.StringVar(value="Connecting to Raspberry Pi...")
+status = tk.StringVar(value=f"Connecting to Raspberry Pi at {HOST}...")
 tk.Label(root, textvariable=status).pack()
 label = tk.Label(root)
 label.pack()
@@ -42,7 +45,7 @@ if route != "outer":
 def receive():
     pid = None
     try:
-        client.connect("192.168.137.2", username="qnxuser",
+        client.connect(HOST, username="qnxuser",
                        password=os.environ.pop("QNX_PREVIEW_PASSWORD"),
                        allow_agent=False, look_for_keys=False, timeout=5)
         sftp = client.open_sftp()
