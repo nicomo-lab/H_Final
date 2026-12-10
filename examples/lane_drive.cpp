@@ -188,6 +188,7 @@ int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording
     // Right-minus-left PWM of recent straight frames, used to drive straight blind.
     std::deque<int> straight_diffs;
     bool curve_ignore_logged=false;  // one console line per close reading ignored in a curve
+    auto last_curve=Clock::time_point{};  // last |kappa| > 0.8 frame (avoidance curve hold)
     bool rearming=false;  // stopped after an avoidance, waiting for the lane pair again
     WheelCommand last_wheels{0,0};
     auto arm_deadline=Clock::now()+5s;
@@ -324,7 +325,14 @@ int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording
             // Clear curve: |FF| >= 0.5 or |kappa| > 0.8. In the first 2.5 s of the recorded
             // runs that started on a clean straight, |kappa| stayed <= 0.55 and |FF| >= 0.5
             // appeared in at most 2 of ~73 frames; inside curves both are well above.
-            const bool curve=std::abs(command.kappa_ff)>=.5||std::abs(command.kappa)>.8;
+            // Strong steering (|kappa| > 0.8) keeps counting as curve for 0.5 s: in
+            // lane_run_1019921 kappa jumped to +0.07 for one frame (211) between -1.17 and
+            // -1.01 inside a curve, with a guard wall at 30.9 cm; that frame alone would
+            // have started an avoidance. |FF| >= 0.5 counts only for its own frame: held
+            // too, single FF spikes on clean start straights blocked 10-16 frames
+            // (~0.5 s) in 4 of 15 recorded runs; this way 0-3 frames.
+            if(std::abs(command.kappa)>.8)last_curve=Clock::now();
+            const bool curve=std::abs(command.kappa_ff)>=.5||Clock::now()-last_curve<500ms;
             // 2026-12-07: in a curve the distance is ignored and lane following goes on.
             // Obstacles are placed only on straights, and the track's guard walls stand
             // ahead of the car in curves (it used to stop and end the run there).
