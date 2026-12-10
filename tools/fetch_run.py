@@ -1,11 +1,18 @@
 """Download lane_drive recordings from the Raspberry Pi to runs/<name>/.
 
-Usage: fetch_run.py [lane_run|lane_diag] [PID [PID [PID]]|all|every|last N]
+Usage: fetch_run.py [lane_run|lane_diag] [PID [PID [PID]]|all|every|last N] [--images | --frames A-B]
   no PID : the most recent recording with that prefix
   PID    : that recording; up to MAX_PIDS (3) PIDs in one call, one password prompt
   all    : the newest RECENT (3) recordings on the board not yet downloaded to runs/
   every  : every recording on the board not yet downloaded to runs/
-Converts PPM frames to PNG and writes view.mp4 (if ffmpeg is installed).
+What is downloaded:
+  (default)    trace.csv and state.json only (about 100 KB, a few seconds)
+  --images     also every raw/view frame and the failure snapshot (the old behaviour;
+               ~250 KB per PPM, often 100 MB+ per drive)
+  --frames A-B also the raw/view frames A..B (frame numbers as in trace.csv), e.g. 180-220
+Images go into the same runs/<name>/ folder, so a CSV-only download can be followed
+later by --frames for the part worth looking at.
+Converts PPM frames to PNG and writes view.mp4 (if ffmpeg is installed, --images only).
 The failure snapshot (/tmp/lane_failure*, lane_history_*) is overwritten by
 every drive, so it is attached only to the most recent recording.
 """
@@ -70,13 +77,32 @@ def local_dir(stem, remote_size):
     raise SystemExit(f"Too many local folders named {stem}_N")
 
 
-def fetch_one(sftp, entries, stem, attach_failure):
+def fetch_one(sftp, entries, stem, attach_failure, images="none", frame_range=None):
+    """images: "none" (CSV + state only), "all", or "range" (frames in frame_range)."""
     out, _ = local_dir(stem, entries[f"{stem}.csv"].st_size)
-    (out / "raw").mkdir(parents=True, exist_ok=True)
-    (out / "view").mkdir(exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     frame_name = re.compile(rf"^{stem}_(\d+)_(raw|view)\.ppm$")
-    files = [n for n in entries if n.startswith(stem + "_") or n == f"{stem}.csv"]
-    print(f"\nDownloading {len(files)} files of {stem} to {out}")
+
+    def wanted(name):
+        match = frame_name.match(name)
+        if not match:
+            return True  # trace CSV, state.json
+        if images == "all":
+            return True
+        if images == "range":
+            return frame_range[0] <= int(match.group(1)) <= frame_range[1]
+        return False
+
+    all_files = [n for n in entries if n.startswith(stem + "_") or n == f"{stem}.csv"]
+    files = [n for n in all_files if wanted(n)]
+    if any(frame_name.match(n) for n in files):
+        (out / "raw").mkdir(exist_ok=True)
+        (out / "view").mkdir(exist_ok=True)
+    left_out = len(all_files) - len(files)
+    print(f"\nDownloading {len(files)} files of {stem} to {out}"
+          + (f" ({left_out} frame images left on the board)" if left_out else ""))
+    if images == "range" and not any(frame_name.match(n) for n in files):
+        print(f"  No frame images {frame_range[0]}-{frame_range[1]} on the board for {stem}.")
     unreadable = []
     for count, name in enumerate(sorted(files), 1):
         match = frame_name.match(name)
@@ -101,6 +127,8 @@ def fetch_one(sftp, entries, stem, attach_failure):
     failure = out / "failure"
     history = sorted(n for n in entries if re.match(r"^lane_history_\d+\.ppm$", n))
     present = [n for n in FAILURE_FILES if n in entries] + history
+    if images != "all":
+        present = []  # images only with --images (snapshot is ~17 PPMs)
     if attach_failure and present and entries[present[0]].st_mtime >= entries[f"{stem}.csv"].st_mtime:
         failure.mkdir(exist_ok=True)
         for name in present:
@@ -111,7 +139,7 @@ def fetch_one(sftp, entries, stem, attach_failure):
 
     views = sorted((out / "view").glob("*.png"))
     ffmpeg = shutil.which("ffmpeg")
-    if views and ffmpeg:
+    if views and ffmpeg and images == "all":
         listing = out / "view_list.txt"
         listing.write_text("".join(f"file 'view/{v.name}'\nduration 0.0667\n" for v in views), encoding="utf-8")
         subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
@@ -132,6 +160,23 @@ def main():
     if prefix not in ("lane_run", "lane_diag"):
         raise SystemExit("prefix must be lane_run or lane_diag")
     args = sys.argv[2:]
+    images, frame_range = "none", None
+    if "--images" in args:
+        args.remove("--images")
+        images = "all"
+    if "--frames" in args:
+        at = args.index("--frames")
+        spec = args[at + 1] if at + 1 < len(args) else ""
+        match = re.fullmatch(r"(\d+)-(\d+)", spec)
+        if not match or int(match.group(1)) > int(match.group(2)):
+            raise SystemExit("--frames needs a range like 180-220")
+        if images == "all":
+            raise SystemExit("Use either --images or --frames, not both.")
+        images, frame_range = "range", (int(match.group(1)), int(match.group(2)))
+        del args[at:at + 2]
+    unknown = [a for a in args if a.startswith("--")]
+    if unknown:
+        raise SystemExit(f"Unknown option(s): {unknown}. Options: --images, --frames A-B")
     wanted = args[0] if len(args) == 1 and args[0] in ("all", "every") else None
     last = None
     if len(args) == 2 and args[0] == "last":
@@ -191,7 +236,8 @@ def main():
         else:
             pids = [newest]
         for pid in pids:
-            fetch_one(sftp, entries, f"{prefix}_{pid}", attach_failure=pid == newest)
+            fetch_one(sftp, entries, f"{prefix}_{pid}", attach_failure=pid == newest,
+                      images=images, frame_range=frame_range)
         sftp.close()
     finally:
         client.close()

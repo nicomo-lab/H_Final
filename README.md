@@ -70,9 +70,12 @@ LANE_ROUTE=outer LANE_RECORD_PREFIX=/tmp/lane_run LANE_GAIN_MIN=130 ./lane_drive
 & ".\Fetch Lane Run.cmd" lane_run last 1      # 가장 최근 1개 (최대 3)
 & ".\Fetch Lane Run.cmd" lane_run 5025809     # 번호 지정 (최대 3개)
 & ".\Fetch Lane Run.cmd" lane_run all         # 최근 3개 중 아직 안 받은 것
+& ".\Fetch Lane Run.cmd" lane_run 5025809 --frames 180-220   # 그 구간 이미지만 추가로
+& ".\Fetch Lane Run.cmd" lane_run 5025809 --images           # 이미지 전부 + view.mp4 (오래 걸림)
 ```
 
-보드 qnxuser 비밀번호를 물어봅니다. `runs/lane_run_<번호>/`에 `trace.csv`, 원본/표시 이미지(PNG), `view.mp4`(ffmpeg가 있을 때)가 저장됩니다. 같은 번호의 다른 주행이 이미 있으면 `_2` 폴더에 받습니다.
+보드 qnxuser 비밀번호를 물어봅니다. 기본은 `runs/lane_run_<번호>/`에 `trace.csv`와 `state.json`만 받습니다(약 100KB, 몇 초).
+이미지는 보드에 프레임마다 비압축 PPM(약 250KB)으로 저장돼 주행 한 번에 100MB가 넘을 수 있으므로, 필요할 때만 `--frames A-B`(trace.csv의 frame 번호)나 `--images`(전부, 실패 스냅샷과 `view.mp4` 포함)로 같은 폴더에 받습니다. 같은 번호의 다른 주행이 이미 있으면 `_2` 폴더에 받습니다.
 
 - 이 저장소에는 각 주행의 `trace.csv`만 올라가 있습니다(이미지·영상은 용량 때문에 제외).
 - **보드 `/tmp`의 기록은 재부팅해도 지워지지 않고 계속 쌓입니다**(주행당 이미지 약 1,700장). 파일이 root 소유라 root로 지워야 합니다: `cd /tmp; ls | grep '^lane_run_' | xargs rm -f`. 지우면 되돌릴 수 없습니다.
