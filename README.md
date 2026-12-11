@@ -60,6 +60,22 @@ LANE_ROUTE=outer LANE_RECORD_PREFIX=/tmp/lane_run LANE_GAIN_MIN=130 ./lane_drive
 | `Frame expired before motor command. Stopping.` | 카메라 프레임이 200ms 넘게 오래된 상태에서 명령을 내려야 했음 |
 | `Cannot create diagnostic recording: ... File exists` | 예전 빌드의 문제. 지금은 겹치지 않는 번호를 자동으로 고릅니다 |
 
+### 3-1. 장애물 회피 주행: `Lane Drive Avoid - Raspberry Pi 5.launch`
+
+일반 주행 설정에 장애물 회피를 켠 실행 설정입니다(인자 `4 80 30`). 직선에서 앞 초음파가 35 cm 이내를 보면 정해진 시간으로 왼쪽 차선에 갔다가 원래 차선으로 돌아오고, 그 뒤 차선 주행을 이어 갑니다. 커브에서는 초음파를 무시합니다.
+
+| 항목 | 값 | 뜻 |
+|---|---|---|
+| `LANE_AVOID` | `1` | 회피 켜기 (초음파 자동 켜짐, 센서가 없으면 출발 안 함) |
+| `LANE_AVOID_STEER` / `LANE_AVOID_TURN_MS` | `30` / `800` | 나갈 때 회전 세기 / 두 회전 각각의 시간 |
+| `LANE_AVOID_PASS_MS` | `0` | 옆 차선 직진 없음 |
+| `LANE_AVOID_BACK_MS` / `LANE_AVOID_CROSS_MS` | `1000` / `0` | 돌아올 때 두 회전 각각의 시간 / 그 사이 직진 없음 |
+| `LANE_AVOID_RESUME` | `1` | 회피 후 출발 때 카메라 보정을 그대로 써서 바로 차선 주행 |
+| `LANE_AVOID_DIFF` | `0` | 회피 중 직진용 좌우 PWM 차 고정 |
+
+- 콘솔: 시작 때 `Avoid=ON ...`, 회피 때 `Obstacle at ... Avoiding`, `Avoid OUT_LEFT ...` 등 단계별 줄, `Avoid finished ...`.
+- 2026-12-11 실차: 출발 직선과 주행 중간 장애물은 회피 후 차로로 돌아와 주행을 이어 갔습니다. 마지막 커브를 막 빠져나온 직후에 만난 장애물은 두 번 모두 회피 뒤 차로를 잃고 멈췄습니다. 자세한 내용은 [DRIVING_GUIDE.md](DRIVING_GUIDE.md) 맨 아래.
+
 ### 4. 모터 없이 진단: `Lane Diagnostic - Raspberry Pi 5.launch`
 
 인자 `4 85 30 --diagnostic`. 모터를 열지 않고 같은 계산과 기록(`/tmp/lane_diag_<번호>`)만 합니다. 차를 손으로 밀며 화면 처리 결과를 확인할 때 씁니다. (이 설정의 IDE 대상 이름은 `vm1`로 되어 있어 쓰기 전에 대상을 확인하세요.)
@@ -145,8 +161,9 @@ python -I tools/replay_ff_share.py runs/lane_run_3977260/trace.csv
 | `LANE_FOCAL_PX` | 320 | 카메라 초점거리(px, 384 폭 기준). 실차는 줄자로 320 확인(50 cm 거리에서 폭 약 60 cm) |
 | `LANE_TURN_DEADBAND` | 0 | 커브에서 좌우 PWM 차이에 더할 양(시뮬레이터 시험용, 실차 미시험) |
 | `LANE_BOUNDARY_SIDE_FLIP` | 1 | 흰선 중앙선의 차 쪽 판정(시뮬레이터 시험용, 실차 미시험) |
+| `LANE_AVOID` | 0 | 1이면 장애물 회피 (초음파 자동 켜짐). `LANE_AVOID_*` 세부 값은 DRIVING_GUIDE 맨 아래 |
 
-`LANE_`으로 시작하는 환경변수 이름이 위 목록에 없으면(오타 등) `Unknown setting ... Not starting.`을 출력하고 출발하지 않습니다.
+`LANE_`으로 시작하는 환경변수 이름이 위 목록과 DRIVING_GUIDE의 `LANE_AVOID_*` 목록에 없으면(오타 등) `Unknown setting ... Not starting.`을 출력하고 출발하지 않습니다.
 
 ### 규칙
 
@@ -164,7 +181,7 @@ python -I tools/replay_ff_share.py runs/lane_run_3977260/trace.csv
 | `tools/` | 기록 다운로드, 재생 분석, 보정 도구, 그 실행에 필요한 Python 라이브러리 |
 | `runs/lane_run_*/trace.csv` | 주행 기록 CSV |
 | `third_party/` | OpenCV 정적 라이브러리, Duckietown 출처·라이선스 |
-| `wip/obstacle_avoidance/` | 장애물 회피 설계(보류) |
+| `wip/obstacle_avoidance/` | 카메라 기반 장애물 회피 설계(보류, 지금 쓰는 시간 기반 회피는 `lane_drive.cpp`) |
 
 ## 하드웨어 단품 예제 (초기 자료)
 

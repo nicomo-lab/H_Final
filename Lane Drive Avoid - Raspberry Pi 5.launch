@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<launchConfiguration type="com.qnx.tools.ide.qde.ui.QDELaunch">
+    <booleanAttribute key="auto_pick_program" value="false"/>
+    <booleanAttribute key="com.qnx.tools.ide.qde.core.CLEAN_TARGET" value="true"/>
+    <stringAttribute key="com.qnx.tools.ide.qde.core.DIR_UPLOAD" value="/tmp"/>
+    <booleanAttribute key="com.qnx.tools.ide.qde.core.DO_NOT_UPLOAD_LIBS" value="false"/>
+    <booleanAttribute key="com.qnx.tools.ide.qde.core.DO_UPLOAD" value="true"/>
+    <intAttribute key="com.qnx.tools.ide.qde.core.NUM_UPLOAD_LIBS" value="0"/>
+    <listAttribute key="com.qnx.tools.ide.qde.core.SOLIB_PATH"/>
+    <listAttribute key="com.qnx.tools.ide.qde.core.SOLIB_PATH_SAVE"/>
+    <booleanAttribute key="com.qnx.tools.ide.qde.core.STRIP_BEFORE_UPLOAD" value="false"/>
+    <stringAttribute key="com.qnx.tools.ide.qde.core.TARGET_ATTR" value="172.20.10.3"/>
+    <booleanAttribute key="com.qnx.tools.ide.qde.core.TOOL.all.com.qnx.tools.ide.apsinfo.ui.launch.ApsLaunch" value="false"/>
+    <booleanAttribute key="com.qnx.tools.ide.qde.core.TOOL.all.com.qnx.tools.ide.qde.prio" value="false"/>
+    <booleanAttribute key="com.qnx.tools.ide.qde.core.TOOL.run.com.qnx.tools.ide.SystemProfiler.neutrino.ui.launch.logging" value="false"/>
+    <booleanAttribute key="com.qnx.tools.ide.qde.core.TOOL.run.com.qnx.tools.ide.coverage.ui.CoverageLaunch" value="false"/>
+    <booleanAttribute key="com.qnx.tools.ide.qde.core.TOOL.run.com.qnx.tools.ide.mat.ui.QDEMATLaunch" value="false"/>
+    <booleanAttribute key="com.qnx.tools.ide.qde.core.TOOL.run.com.qnx.tools.ide.profiler2.ui.launch" value="false"/>
+    <booleanAttribute key="com.qnx.tools.ide.qde.core.TOOL.run.com.qnx.tools.ide.qde.debug" value="false"/>
+    <booleanAttribute key="com.qnx.tools.ide.qde.core.TOOL.run.com.qnx.tools.ide.qde.internal.ui.NoTool" value="false"/>
+    <booleanAttribute key="com.qnx.tools.ide.qde.core.TOOL.run.com.qnx.tools.ide.testrunner" value="false"/>
+    <booleanAttribute key="com.qnx.tools.ide.qde.core.TOOL.run.com.qnx.tools.ide.valgrind.ui.launch.ValgrindLaunch" value="false"/>
+    <booleanAttribute key="com.qnx.tools.ide.qde.core.USE_UNIQ_NAME" value="false"/>
+    <listAttribute key="org.eclipse.cdt.dsf.gdb.SOLIB_PATH"/>
+    <intAttribute key="org.eclipse.cdt.launch.ATTR_BUILD_BEFORE_LAUNCH_ATTR" value="1"/>
+    <stringAttribute key="org.eclipse.cdt.launch.DEBUGGER_ID" value="gdb"/>
+    <stringAttribute key="org.eclipse.cdt.launch.DEBUGGER_START_MODE" value="run"/>
+    <booleanAttribute key="org.eclipse.cdt.launch.DEBUGGER_STOP_AT_MAIN" value="true"/>
+    <stringAttribute key="org.eclipse.cdt.launch.DEBUGGER_STOP_AT_MAIN_SYMBOL" value="main"/>
+    <stringAttribute key="org.eclipse.cdt.launch.PLATFFORM" value="qnx"/>
+    <stringAttribute key="org.eclipse.cdt.launch.PROGRAM_ARGUMENTS" value="4 80 30"/>
+    <stringAttribute key="org.eclipse.cdt.launch.PROGRAM_NAME" value="${workspace_loc:/Raspbot_QNX_Pi5/build/aarch64le/lane_drive}"/>
+    <stringAttribute key="org.eclipse.cdt.launch.PROJECT_ATTR" value="Raspbot_QNX_Pi5"/>
+    <booleanAttribute key="org.eclipse.cdt.launch.PROJECT_BUILD_CONFIG_AUTO_ATTR" value="true"/>
+    <stringAttribute key="org.eclipse.cdt.launch.PROJECT_BUILD_CONFIG_ID_ATTR" value="AUTO"/>
+    <stringAttribute key="org.eclipse.cdt.launch.PROJECT_BUILD_CONFIG_ID_ATTR.run" value="AUTO"/>
+    <booleanAttribute key="org.eclipse.debug.core.ATTR_FORCE_SYSTEM_CONSOLE_ENCODING" value="false"/>
+    <listAttribute key="org.eclipse.debug.core.MAPPED_RESOURCE_PATHS">
+        <listEntry value="/Raspbot_QNX_Pi5"/>
+    </listAttribute>
+    <listAttribute key="org.eclipse.debug.core.MAPPED_RESOURCE_TYPES">
+        <listEntry value="4"/>
+    </listAttribute>
+    <mapAttribute key="org.eclipse.debug.core.environmentVariables">
+        <mapEntry key="LANE_AVOID" value="1"/>
+        <mapEntry key="LANE_AVOID_STEER" value="30"/>
+        <mapEntry key="LANE_AVOID_TURN_MS" value="800"/>
+        <mapEntry key="LANE_AVOID_PASS_MS" value="0"/>
+        <mapEntry key="LANE_AVOID_BACK_MS" value="1000"/>
+        <mapEntry key="LANE_AVOID_CROSS_MS" value="0"/>
+        <mapEntry key="LANE_AVOID_RESUME" value="1"/>
+        <mapEntry key="LANE_AVOID_DIFF" value="0"/>
+        <mapEntry key="LANE_FF_FULL" value="0"/>
+        <mapEntry key="LANE_GAIN_MIN" value="130"/>
+        <mapEntry key="LANE_RECORD_PREFIX" value="/tmp/lane_run"/>
+        <mapEntry key="LANE_ROUTE" value="outer"/>
+    </mapAttribute>
+    <booleanAttribute key="verify_libs" value="true"/>
+</launchConfiguration>
