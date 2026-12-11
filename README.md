@@ -16,8 +16,8 @@ Duckietown의 선분 검출·차로 추정·Pure Pursuit·Gearbox 계산을 C++�
 
 - QNX SDP 8.0 (Windows). `build.cmd`는 SDK 위치를 `C:\Users\user\qnx800_2`로 가정합니다. 다른 위치면 `build.cmd` 첫 `call` 줄을 고칩니다.
 - QNX Momentics IDE에서 이 폴더를 프로젝트로 엽니다(`.project`, `.cproject` 포함).
-- PC와 보드를 유선으로 연결합니다. 실행 설정의 보드 주소는 `192.168.137.2`입니다(PC 쪽은 192.168.137.1).
-  - 휴대폰 핫스팟(Wi-Fi)으로 연결하려면 [WIFI_HOTSPOT.md](WIFI_HOTSPOT.md)를 따릅니다.
+- 실행 설정(launch)의 보드 주소는 휴대폰 핫스팟(Wi-Fi) 주소 `172.20.10.3`입니다(2026-12-11 기준). 연결 방법은 [WIFI_HOTSPOT.md](WIFI_HOTSPOT.md).
+  - 유선으로 연결할 때는 보드 주소가 `192.168.137.2`(PC 쪽 192.168.137.1)이므로 IDE에서 실행 설정의 대상을 바꿉니다.
 - 차량을 바깥 차로의 **직선**에 노란선이 왼쪽, 흰선이 오른쪽에 보이도록 둡니다.
 
 ### 2. 빌드
@@ -34,7 +34,7 @@ IDE에서 **Lane Drive - Raspberry Pi 5** 실행 설정을 Run 하면 됩니다.
 
 | 항목 | 값 | 뜻 |
 |---|---|---|
-| 인자 | `4 80 30` | 카메라 unit 4, 기준 PWM 80 (80..150), 주행 최대 30초 (1..30) |
+| 인자 | `4 80 24` | 카메라 unit 4, 기준 PWM 80 (80..150), 주행 최대 24초 (1..30, 약 한 바퀴) |
 | `LANE_ROUTE` | `outer` | 바깥 차로 |
 | `LANE_RECORD_PREFIX` | `/tmp/lane_run` | 주행 기록 저장 위치 |
 | `LANE_GAIN_MIN` | `130` | 직선 조향 gain 1.3 |
@@ -42,7 +42,7 @@ IDE에서 **Lane Drive - Raspberry Pi 5** 실행 설정을 Run 하면 됩니다.
 QNX 셸에서 직접 실행할 때:
 
 ```sh
-LANE_ROUTE=outer LANE_RECORD_PREFIX=/tmp/lane_run LANE_GAIN_MIN=130 ./lane_drive 4 80 30
+LANE_ROUTE=outer LANE_RECORD_PREFIX=/tmp/lane_run LANE_GAIN_MIN=130 ./lane_drive 4 80 24
 ```
 
 정상 시작 순서(콘솔):
@@ -78,7 +78,7 @@ LANE_ROUTE=outer LANE_RECORD_PREFIX=/tmp/lane_run LANE_GAIN_MIN=130 ./lane_drive
 
 ### 4. 모터 없이 진단: `Lane Diagnostic - Raspberry Pi 5.launch`
 
-인자 `4 85 30 --diagnostic`. 모터를 열지 않고 같은 계산과 기록(`/tmp/lane_diag_<번호>`)만 합니다. 차를 손으로 밀며 화면 처리 결과를 확인할 때 씁니다. (이 설정의 IDE 대상 이름은 `vm1`로 되어 있어 쓰기 전에 대상을 확인하세요.)
+인자 `4 85 30 --diagnostic`. 모터를 열지 않고 같은 계산과 기록(`/tmp/lane_diag_<번호>`)만 합니다. 차를 손으로 밀며 화면 처리 결과를 확인할 때 씁니다.
 
 ### 5. 주행 기록 받기 (PC)
 

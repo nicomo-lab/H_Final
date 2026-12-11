@@ -9,7 +9,7 @@
     <listAttribute key="com.qnx.tools.ide.qde.core.SOLIB_PATH"/>
     <listAttribute key="com.qnx.tools.ide.qde.core.SOLIB_PATH_SAVE"/>
     <booleanAttribute key="com.qnx.tools.ide.qde.core.STRIP_BEFORE_UPLOAD" value="false"/>
-    <stringAttribute key="com.qnx.tools.ide.qde.core.TARGET_ATTR" value="192.168.137.2"/>
+    <stringAttribute key="com.qnx.tools.ide.qde.core.TARGET_ATTR" value="172.20.10.3"/>
     <booleanAttribute key="com.qnx.tools.ide.qde.core.TOOL.all.com.qnx.tools.ide.apsinfo.ui.launch.ApsLaunch" value="false"/>
     <booleanAttribute key="com.qnx.tools.ide.qde.core.TOOL.all.com.qnx.tools.ide.qde.prio" value="false"/>
     <booleanAttribute key="com.qnx.tools.ide.qde.core.TOOL.run.com.qnx.tools.ide.SystemProfiler.neutrino.ui.launch.logging" value="false"/>
@@ -28,7 +28,7 @@
     <booleanAttribute key="org.eclipse.cdt.launch.DEBUGGER_STOP_AT_MAIN" value="true"/>
     <stringAttribute key="org.eclipse.cdt.launch.DEBUGGER_STOP_AT_MAIN_SYMBOL" value="main"/>
     <stringAttribute key="org.eclipse.cdt.launch.PLATFFORM" value="qnx"/>
-    <stringAttribute key="org.eclipse.cdt.launch.PROGRAM_ARGUMENTS" value="100 100 2"/>
+    <stringAttribute key="org.eclipse.cdt.launch.PROGRAM_ARGUMENTS" value="88 72 2"/>
     <stringAttribute key="org.eclipse.cdt.launch.PROGRAM_NAME" value="${workspace_loc:/Raspbot_QNX_Pi5/build/aarch64le/motor_balance}"/>
     <stringAttribute key="org.eclipse.cdt.launch.PROJECT_ATTR" value="Raspbot_QNX_Pi5"/>
     <booleanAttribute key="org.eclipse.cdt.launch.PROJECT_BUILD_CONFIG_AUTO_ATTR" value="true"/>
