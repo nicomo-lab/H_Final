@@ -74,7 +74,7 @@ LANE_ROUTE=outer LANE_RECORD_PREFIX=/tmp/lane_run LANE_GAIN_MIN=130 ./lane_drive
 | `LANE_AVOID_DIFF` | `0` | 회피 중 직진용 좌우 PWM 차 고정 |
 
 - 콘솔: 시작 때 `Avoid=ON ...`, 회피 때 `Obstacle at ... Avoiding`, `Avoid OUT_LEFT ...` 등 단계별 줄, `Avoid finished ...`.
-- 2026-12-11 실차: 출발 직선과 주행 중간 장애물은 회피 후 차로로 돌아와 주행을 이어 갔습니다. 마지막 커브를 막 빠져나온 직후에 만난 장애물은 두 번 모두 회피 뒤 차로를 잃고 멈췄습니다. 자세한 내용은 [DRIVING_GUIDE.md](DRIVING_GUIDE.md) 맨 아래.
+- 2026-12-11 실차(1차 완성): 출발 직선의 장애물은 8회 모두 회피 후 차로로 돌아와 첫 커브를 통과했습니다. 첫 커브를 빠져나온 직후의 장애물은 회피 뒤 바깥쪽에서 넘겨받는 경우가 많아, 바로 이어지는 왼쪽 커브에서 바깥으로 나가 멈추는 일이 있습니다(1000/1000 설정 4회 중 2회 통과). 자세한 내용은 [DRIVING_GUIDE.md](DRIVING_GUIDE.md) 맨 아래.
 
 ### 4. 모터 없이 진단: `Lane Diagnostic - Raspberry Pi 5.launch`
 
