@@ -46,6 +46,7 @@
         <mapEntry key="LANE_AVOID_STEER" value="30"/>
         <mapEntry key="LANE_AVOID_TURN_MS" value="800"/>
         <mapEntry key="LANE_AVOID_PASS_MS" value="100"/>
+        <mapEntry key="LANE_AVOID_BACK_MS" value="900"/>
         <mapEntry key="LANE_AVOID_DIFF" value="0"/>
         <mapEntry key="LANE_FF_FULL" value="0"/>
         <mapEntry key="LANE_GAIN_MIN" value="130"/>
