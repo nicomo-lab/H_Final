@@ -150,6 +150,12 @@ struct AvoidParams {
     // i.e. the equal-time return left the car pointing right (toward the outer
     // edge), and lane following first had to turn hard left.
     int align_ms=0;
+    // LANE_AVOID_CROSS_MS: straight step between BACK_RIGHT and ALIGN_LEFT, so the
+    // car keeps crossing toward its lane at the BACK_RIGHT angle before it turns
+    // straight again; 0 = none. 2026-12-11 (lane_run_10878993, 10985489, back 900,
+    // pass 50): at the hand-over the car was still 0.5..0.8 lane widths left of the
+    // centre; the user saw it turn left before it was back.
+    int cross_ms=0;
     // LANE_AVOID_DIFF: fixed right-minus-left PWM for driving straight during the
     // manoeuvre, instead of the mean of the last 30 driven frames. 2026-12-11
     // (lane_run_6963217): the obstacle came in a gentle left bend, the mean was the
@@ -183,10 +189,11 @@ bool avoid_obstacle(Motors& motors,const Ultrasonic& ultrasonic,const AvoidParam
     const Step steps[]={
         {"OUT_LEFT",avoid.turn_ms,+1},{"ALIGN_RIGHT",right_ms(avoid.turn_ms),-1},
         {"PASS",avoid.pass_ms,0},
-        {"BACK_RIGHT",right_ms(back_ms),-1},
+        {"BACK_RIGHT",right_ms(back_ms),-1},{"CROSS",avoid.cross_ms,0},
         {"ALIGN_LEFT",avoid.align_ms>0?avoid.align_ms:back_ms,+1}};
     const double left=pwm-straight_diff/2,right=pwm+straight_diff/2;
     for(const auto& step:steps) {
+        if(step.ms<=0)continue;  // e.g. CROSS when LANE_AVOID_CROSS_MS is 0
         // Same sign as PathDriveController: the faster right wheel turns the car left.
         const int l=std::clamp(int(std::lround(left-step.turn*avoid.steer)),0,150);
         const int r=std::clamp(int(std::lround(right+step.turn*avoid.steer)),0,150);
@@ -505,6 +512,7 @@ int main(int argc, char** argv) {
            !read_env("LANE_AVOID_PASS_MS",0,10000,avoid.pass_ms)||!read_env("LANE_AVOID_REARM_MS",500,10000,avoid.rearm_ms)||
            !read_env("LANE_AVOID_BACK_MS",0,3000,avoid.back_ms)||
            !read_env("LANE_AVOID_ALIGN_MS",0,3000,avoid.align_ms)||
+           !read_env("LANE_AVOID_CROSS_MS",0,3000,avoid.cross_ms)||
            !read_env("LANE_AVOID_DIFF",-30,30,avoid.diff)||
            !read_env("LANE_AVOID_RIGHT_PCT",50,200,avoid.right_pct))
             return 1;
@@ -517,9 +525,9 @@ int main(int argc, char** argv) {
     std::printf("Mode=%s left_bias=%d right_bias=%d\n",diagnostic?"DIAGNOSTIC - NO MOTOR I2C":"DRIVE",left_bias,right_bias);
     std::printf("Drive slew=%d PWM/s kappa_tau=%d ms deadband=%d restart_from_zero=%d gap_hold=%d ms\n",slew,tau_ms,deadband,restart_from_zero,gap_hold_ms);
     if(avoid.enabled)
-        std::printf("Avoid=ON trigger=%d cm stop=%d cm pwm=%d steer=%d turn=%d ms pass=%d ms back=%d ms align=%d ms rearm=%d ms straight_diff=%s right=%d%% resume=%s\n",
+        std::printf("Avoid=ON trigger=%d cm stop=%d cm pwm=%d steer=%d turn=%d ms pass=%d ms back=%d ms cross=%d ms align=%d ms rearm=%d ms straight_diff=%s right=%d%% resume=%s\n",
                     avoid.trigger_cm,avoid.stop_cm,avoid.pwm>0?avoid.pwm:pwm,avoid.steer,avoid.turn_ms,avoid.pass_ms,
-                    avoid.back_ms>0?avoid.back_ms:avoid.turn_ms,
+                    avoid.back_ms>0?avoid.back_ms:avoid.turn_ms,avoid.cross_ms,
                     avoid.align_ms>0?avoid.align_ms:avoid.back_ms>0?avoid.back_ms:avoid.turn_ms,avoid.rearm_ms,
                     avoid.fixed_diff?std::getenv("LANE_AVOID_DIFF"):"measured",avoid.right_pct,
                     avoid.resume?"calibration":"startup check");
