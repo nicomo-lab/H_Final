@@ -133,7 +133,7 @@ python -I tools/replay_ff_share.py runs/lane_run_3977260/trace.csv
 | 변수 | 기본 | 내용 (0이면 대부분 이전 동작) |
 |---|---|---|
 | `LANE_CURVE_FF` | 60 | FF 섞는 비율 % |
-| `LANE_FF_FULL` | 100 | 조준점과 반대여도 FF를 그대로 쓰는 기준(곡률×100) |
+| `LANE_FF_FULL` | 0 (꺼짐) | 조준점과 반대여도 FF를 그대로 쓰는 기준(곡률×100). 100이면 2026-12-07~12-10 동작 |
 | `LANE_FF_HOLD_MS` / `LANE_FF_HOLD_STRAIGHT` | 1000 / 1 | FF 끊김 유지 시간 / 직선 판단 중에도 유지 |
 | `LANE_EARLY_SLOW` / `LANE_EARLY_HOLD_MS` | 50 / 800 | 미리 감속 기준(곡률×100) / 유지 시간 |
 | `LANE_GAIN_MIN` / `LANE_GAIN_MAX` | 100 (launch 130) / 130 | 조향 gain 하한/상한 % |
@@ -142,6 +142,11 @@ python -I tools/replay_ff_share.py runs/lane_run_3977260/trace.csv
 | `LANE_CURVE_OVERRIDE` / `LANE_CURVE_OVERRIDE_WHITE` | 12 / 30 | 조준점이 반대쪽이어도 FF를 섞는 옆 거리 한계(차로 폭 %) |
 | `LANE_PWM_SLEW` / `LANE_KAPPA_TAU_MS` | 180 / 80 | 바퀴 PWM 변화 제한 / 곡률 필터 |
 | `LANE_LEFT_BIAS` / `LANE_RIGHT_BIAS` | 0 / 0 | 좌우 바퀴 PWM 보정 |
+| `LANE_FOCAL_PX` | 320 | 카메라 초점거리(px, 384 폭 기준). 실차는 줄자로 320 확인(50 cm 거리에서 폭 약 60 cm) |
+| `LANE_TURN_DEADBAND` | 0 | 커브에서 좌우 PWM 차이에 더할 양(시뮬레이터 시험용, 실차 미시험) |
+| `LANE_BOUNDARY_SIDE_FLIP` | 1 | 흰선 중앙선의 차 쪽 판정(시뮬레이터 시험용, 실차 미시험) |
+
+`LANE_`으로 시작하는 환경변수 이름이 위 목록에 없으면(오타 등) `Unknown setting ... Not starting.`을 출력하고 출발하지 않습니다.
 
 ### 규칙
 

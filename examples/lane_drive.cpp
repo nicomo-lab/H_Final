@@ -26,6 +26,8 @@
 #include <thread>
 #include <unistd.h>
 
+extern "C" { extern char** environ; }  // POSIX; declared here in case unistd.h does not
+
 namespace {
 using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
@@ -223,8 +225,9 @@ int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording
         if(motor_failed)return 1;
         if(command.ready&&!announced) {
             const auto& model=command.model;
-            std::printf("ground init (check LANE_CAMERA_CONFIG for measured projection): a=%.4f horizon=%.2f white_side=%s focal=320 half_track=0.25\n",
-                model.a,model.horizon,model.white_side>0?"RIGHT":"LEFT");
+            std::printf("ground init (check LANE_CAMERA_CONFIG for measured projection): a=%.4f horizon=%.2f white_side=%s focal=%s half_track=0.25\n",
+                model.a,model.horizon,model.white_side>0?"RIGHT":"LEFT",
+                std::getenv("LANE_FOCAL_PX")?std::getenv("LANE_FOCAL_PX"):"320");
             announced=true;
         }
         if(started_driving)std::puts("Startup confirmed: stable lane pair + common path. Driving.");
@@ -291,6 +294,29 @@ int main(int argc, char** argv) {
     std::signal(SIGINT, on_signal);
     std::signal(SIGTERM, on_signal);
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    // 2026-12-11: a misspelled LANE_* name would be ignored silently and the run would
+    // use the default behaviour. Refuse to start instead. Add new names here.
+    {
+        static const char* const known[]={"LANE_AIM_REJECT_MS","LANE_BOUNDARY_PATH","LANE_BOUNDARY_SIDE_FLIP",
+            "LANE_BOUNDARY_SMOOTH","LANE_CAMERA_CONFIG","LANE_CURVE_FF","LANE_CURVE_OVERRIDE","LANE_CURVE_OVERRIDE_WHITE",
+            "LANE_CURVE_RANGE","LANE_EARLY_HOLD_MS","LANE_EARLY_SLOW","LANE_FF_FULL","LANE_FOCAL_PX","LANE_FF_HOLD_MS","LANE_FF_HOLD_STRAIGHT",
+            "LANE_GAIN_MAX","LANE_GAIN_MIN","LANE_GAIN_RATE","LANE_GAP_HOLD_MS","LANE_GUARD_GAIN","LANE_KAPPA_TAU_MS",
+            "LANE_LEFT_BIAS","LANE_MOTOR_DEADBAND","LANE_PATH_CURVE","LANE_PWM_SLEW","LANE_RECORD_PREFIX",
+            "LANE_RESTART_FROM_ZERO","LANE_RIGHT_BIAS","LANE_ROUTE","LANE_TRACK_CONFIG","LANE_TRIM_GATE","LANE_TRIM_HOLD_MS",
+            "LANE_TRIM_LIMIT","LANE_TRIM_PAIRED","LANE_TRIM_STEADY","LANE_TRIM_TAU_MS","LANE_TURN_DEADBAND","LANE_ULTRASONIC",
+            "LANE_WIDTH_LEARN","LANE_YELLOW_GUARD"};
+        bool unknown=false;
+        for(char** entry=environ;entry&&*entry;++entry){
+            if(std::strncmp(*entry,"LANE_",5)!=0)continue;
+            const char* equals=std::strchr(*entry,'=');
+            const std::string name(*entry,equals?static_cast<std::size_t>(equals-*entry):std::strlen(*entry));
+            if(std::none_of(std::begin(known),std::end(known),[&](const char* k){return name==k;})){
+                std::fprintf(stderr,"Unknown setting %s (misspelled?). Not starting.\n",name.c_str());
+                unknown=true;
+            }
+        }
+        if(unknown)return 1;
+    }
     int left_bias=0,right_bias=0;
     const char* lb=std::getenv("LANE_LEFT_BIAS");
     const char* rb=std::getenv("LANE_RIGHT_BIAS");
@@ -320,6 +346,14 @@ int main(int argc, char** argv) {
         return 1;
     }
     drive_params.restart_from_zero=restart_from_zero!=0;
+    // Total left/right PWM difference added in turns (skid-steer turn dead band); 0 = off.
+    int turn_deadband=0;
+    const char* turn_deadband_text=std::getenv("LANE_TURN_DEADBAND");
+    if(turn_deadband_text && !parse_number(turn_deadband_text,0,60,turn_deadband)) {
+        std::fputs("LANE_TURN_DEADBAND must be 0..60.\n",stderr);
+        return 1;
+    }
+    drive_params.turn_deadband=turn_deadband;
     int gap_hold_ms=100;
     const char* gap_text=std::getenv("LANE_GAP_HOLD_MS");
     if(gap_text && !parse_number(gap_text,0,250,gap_hold_ms)) {
@@ -328,12 +362,12 @@ int main(int argc, char** argv) {
     }
     std::puts("Lane build: paired-boundary-center");
     std::printf("Mode=%s left_bias=%d right_bias=%d\n",diagnostic?"DIAGNOSTIC - NO MOTOR I2C":"DRIVE",left_bias,right_bias);
-    std::printf("Drive slew=%d PWM/s kappa_tau=%d ms deadband=%d restart_from_zero=%d gap_hold=%d ms\n",slew,tau_ms,deadband,restart_from_zero,gap_hold_ms);
-    for(const char* name:{"LANE_CURVE_FF","LANE_CURVE_RANGE","LANE_CURVE_OVERRIDE","LANE_CURVE_OVERRIDE_WHITE","LANE_GAIN_MIN","LANE_GAIN_MAX","LANE_GAIN_RATE","LANE_TRIM_TAU_MS","LANE_TRIM_LIMIT","LANE_TRIM_GATE","LANE_TRIM_HOLD_MS","LANE_TRIM_STEADY","LANE_FF_HOLD_MS","LANE_FF_HOLD_STRAIGHT","LANE_EARLY_SLOW","LANE_EARLY_HOLD_MS","LANE_FF_FULL","LANE_BOUNDARY_SMOOTH","LANE_PATH_CURVE","LANE_AIM_REJECT_MS","LANE_TRIM_PAIRED","LANE_BOUNDARY_PATH","LANE_WIDTH_LEARN","LANE_YELLOW_GUARD","LANE_GUARD_GAIN"}){
+    std::printf("Drive slew=%d PWM/s kappa_tau=%d ms deadband=%d restart_from_zero=%d gap_hold=%d ms turn_deadband=%d\n",slew,tau_ms,deadband,restart_from_zero,gap_hold_ms,turn_deadband);
+    for(const char* name:{"LANE_CURVE_FF","LANE_CURVE_RANGE","LANE_CURVE_OVERRIDE","LANE_CURVE_OVERRIDE_WHITE","LANE_GAIN_MIN","LANE_GAIN_MAX","LANE_GAIN_RATE","LANE_TRIM_TAU_MS","LANE_TRIM_LIMIT","LANE_TRIM_GATE","LANE_TRIM_HOLD_MS","LANE_TRIM_STEADY","LANE_FF_HOLD_MS","LANE_FF_HOLD_STRAIGHT","LANE_EARLY_SLOW","LANE_EARLY_HOLD_MS","LANE_FF_FULL","LANE_BOUNDARY_SMOOTH","LANE_PATH_CURVE","LANE_AIM_REJECT_MS","LANE_TRIM_PAIRED","LANE_BOUNDARY_PATH","LANE_WIDTH_LEARN","LANE_YELLOW_GUARD","LANE_GUARD_GAIN","LANE_BOUNDARY_SIDE_FLIP","LANE_FOCAL_PX"}){
         const char* value=std::getenv(name);
         std::printf("%s=%s ",name,value?value:"default");
     }
-    std::puts("(defaults: FF 60, curve range 160, override 12, override white 30, gain min 100, gain max 130, gain rate 400, trim tau 2000, trim limit 40, trim gate 30, trim hold 1000, trim steady 1, ff hold 1000, ff hold straight 1, early slow 50, early hold 800, ff full 100, boundary smooth 2, path curve 0, aim reject 200, trim paired 0, boundary path 1, width learn 0, yellow guard 0, guard gain 400)");
+    std::puts("(defaults: FF 60, curve range 160, override 12, override white 30, gain min 100, gain max 130, gain rate 400, trim tau 2000, trim limit 40, trim gate 30, trim hold 1000, trim steady 1, ff hold 1000, ff hold straight 1, early slow 50, early hold 800, ff full 0, boundary smooth 2, path curve 0, aim reject 200, trim paired 0, boundary path 1, width learn 0, yellow guard 0, guard gain 400, boundary side flip 1)");
     Motors motors(diagnostic);
     if (!motors.available()) {
         std::perror("/dev/i2c1");

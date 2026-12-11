@@ -44,6 +44,16 @@ struct PathDriveParams {
     // directly at the computed PWM, as the very first start does. true: ramp up from
     // 0 at slew_pwm_per_s (previous behaviour, nearly stalls the car for ~0.3 s).
     bool restart_from_zero=false;
+    // 2026-12-11 (simulator, sim_bridge/): the skid-steered car does not turn at all
+    // until the left/right PWM difference reaches about 15, whatever the base PWM
+    // (sim: diff 12 -> 0.00 rad/s, 20 -> 0.15, 28 -> 0.44). Small steering commands
+    // were lost, so bend entries were late and corrections after a bend did nothing.
+    // turn_deadband (total PWM difference) is added on top of the computed
+    // difference, faded in as |curvature| grows to turn_deadband_kappa (normalized
+    // lane-width units), so a straight-road command near 0 stays nearly unchanged.
+    // 0 disables (LANE_TURN_DEADBAND). Real-car value not measured yet.
+    double turn_deadband=0;
+    double turn_deadband_kappa=.2;
 };
 class PathDriveController {
     PathDriveParams params_;
@@ -72,8 +82,14 @@ public:
         // PWM is unchanged and the inner wheel stays above the dead band in turns.
         const double deadband=std::clamp(params_.motor_deadband,0.0,velocity);
         const double effective=velocity-deadband;
-        const double desired_left=std::clamp(deadband+effective*(1+difference)+left_bias,0.0,150.0);
-        const double desired_right=std::clamp(deadband+effective*(1-difference)+right_bias,0.0,150.0);
+        // Turn dead band: extra half-difference per wheel, same sign as the turn.
+        double extra=0;
+        if(params_.turn_deadband>0&&params_.turn_deadband_kappa>0){
+            const double fade=std::clamp(std::abs(filtered_)/params_.turn_deadband_kappa,0.0,1.0);
+            extra=(filtered_>0?1:filtered_<0?-1:0)*.5*params_.turn_deadband*fade;
+        }
+        const double desired_left=std::clamp(deadband+effective*(1+difference)+extra+left_bias,0.0,150.0);
+        const double desired_right=std::clamp(deadband+effective*(1-difference)-extra+right_bias,0.0,150.0);
         const double step=params_.slew_pwm_per_s*dt;
         if(jump){left_=desired_left;right_=desired_right;}
         else {

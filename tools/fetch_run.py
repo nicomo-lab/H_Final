@@ -2,7 +2,8 @@
 
 Usage: fetch_run.py [lane_run|lane_diag] [PID [PID [PID]]|all|every|last N] [--images | --frames A-B]
   no PID : the most recent recording with that prefix
-  PID    : that recording; up to MAX_PIDS (3) PIDs in one call, one password prompt
+  PID    : that recording; up to MAX_PIDS (5) PIDs in one call, one password prompt
+  last N : the newest N (1..MAX_PIDS) recordings on the board
   all    : the newest RECENT (3) recordings on the board not yet downloaded to runs/
   every  : every recording on the board not yet downloaded to runs/
 What is downloaded:
@@ -34,7 +35,7 @@ HOST = pi_host()
 USER = "qnxuser"
 ROOT = Path(__file__).resolve().parent.parent / "runs"
 RECENT = 3  # recordings "all" looks at, newest first by CSV time on the board
-MAX_PIDS = 3  # PIDs accepted in one call
+MAX_PIDS = 5  # PIDs (or last N) accepted in one call
 FAILURE_FILES = ["lane_last_good.ppm", "lane_failure.ppm", "lane_failure_state.json", "lane_trace.csv"]
 
 

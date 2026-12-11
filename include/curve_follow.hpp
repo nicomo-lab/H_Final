@@ -119,7 +119,13 @@ struct Params {
     // (tools/replay_ff_share.py) on the runs since path FF went off: only left fits
     // changed, none right, 0-2 full-speed frames per run. LANE_FF_FULL (x100,
     // 0..300); 0 disables it.
-    double ff_full_min=1.0;
+    // 2026-12-11: off by default. It fired while the aim was still straight ahead
+    // at curve entries (lane_run_1617937 / 1769489: fit -1.0..-2.3, PWM 31/89 for
+    // 0.5-0.7 s), so the car turned early, stepped on the yellow and then steered
+    // right again (right-steer frames in curves 21/15/8). With it off (8 runs,
+    // lane_run_2813969..4743185) right-steer frames were 0-3 and the user saw no
+    // yellow stepping. LANE_FF_FULL=100 restores the 2026-12-07 behaviour.
+    double ff_full_min=0;
     // Single-boundary centre path built along the boundary itself (ordered by arc
     // length) instead of as lateral offsets at forward stations, so a boundary that
     // crosses in front of the car in a bend still yields an aim on the inner side.
@@ -130,6 +136,12 @@ struct Params {
     // Chain points are averaged over +-boundary_smooth neighbours before the normals
     // are taken. 0 restores the unsmoothed chain (LANE_BOUNDARY_SMOOTH).
     int boundary_smooth=2;
+    // 2026-12-11 (simulator, sim_bridge/): when the car itself was outside the white
+    // line, the car-side test below put the white-only centre path outside the tape
+    // too, so the car followed the floor beside the track and never came back.
+    // false: the centre always goes to the lane side of the chain, which is ordered
+    // from its point nearest the car (LANE_BOUNDARY_SIDE_FLIP=0). true: old test.
+    bool boundary_side_flip=true;
     // When the quadratic centre fit is rejected with a single boundary, the curve
     // feed-forward uses the heading change per arc length of the smoothed centre
     // path between path_curve_near and curve_fit_range lookaheads from the car.
@@ -585,7 +597,7 @@ class Follower {
         // other way (for example a boundary seen end-on after a large heading error),
         // the nominal inward side would put the centre beyond the tape, which would
         // keep the car turning toward it; place the centre on the car's side instead.
-        {
+        if(params_.boundary_side_flip){
             const auto tangent=chain[std::min<size_t>(3,chain.size()-1)]-chain[0];
             const auto to_car=-chain[0];
             const double car_side=tangent.x*to_car.y-tangent.y*to_car.x;  // >0: car on the left
@@ -870,6 +882,22 @@ public:
             if(std::string(text)=="0")params_.boundary_path=false;
             else if(std::string(text)=="1")params_.boundary_path=true;
             else throw std::runtime_error("LANE_BOUNDARY_PATH must be 0 or 1");
+        }
+        // Camera focal length in pixels of the 384x216 frame (default 320, an assumed value).
+        // 2026-12-11 simulator: the teammate's IMX708 Wide model has 409.2 px at 960x540,
+        // i.e. about 164 px here; with 164 the pitch computed from the fitted horizon is
+        // 31.6 deg against the model's 31.34 deg (320 gives 17.5 deg).
+        if(const char* text=std::getenv("LANE_FOCAL_PX")){
+            char* end=nullptr;
+            const long px=std::strtol(text,&end,10);
+            if(end==text||*end||px<80||px>800)throw std::runtime_error("LANE_FOCAL_PX must be 80..800");
+            params_.focal_px=px;
+        }
+        // 0: white-only centre always on the lane side of the tape; 1 (default): old car-side test.
+        if(const char* text=std::getenv("LANE_BOUNDARY_SIDE_FLIP")){
+            if(std::string(text)=="0")params_.boundary_side_flip=false;
+            else if(std::string(text)=="1")params_.boundary_side_flip=true;
+            else throw std::runtime_error("LANE_BOUNDARY_SIDE_FLIP must be 0 or 1");
         }
         // Trim time constant in milliseconds; 0 disables the straight-section trim.
         if(const char* text=std::getenv("LANE_TRIM_TAU_MS")){

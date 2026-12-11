@@ -5,9 +5,10 @@ import threading
 import time
 import tkinter as tk
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageTk
 
+# Bundled paramiko/Pillow (built for Python 3.12) must be on the path before either import.
 sys.path.insert(0, str(Path(__file__).parent / "python_deps"))
+from PIL import Image, ImageDraw, ImageTk
 import paramiko
 from pi_host import pi_host
 
