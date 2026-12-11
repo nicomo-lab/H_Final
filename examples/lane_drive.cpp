@@ -157,6 +157,13 @@ struct AvoidParams {
     // it turns less to the right than to the left.
     int right_pct=100;
     int rearm_ms=5000;   // LANE_AVOID_REARM_MS: time allowed to find the lane pair again
+    // LANE_AVOID_RESUME=1: after the manoeuvre keep the camera calibration from the
+    // start (Follower::restore) instead of the startup check, which needs 5 frames of
+    // a stable yellow-left/white-right pair from standing. Lane following then starts
+    // with the first valid lane frame and steers the rest of the way back.
+    // 2026-12-11 (lane_run_8450065, video): the car ended about half a lane short,
+    // on the yellow line and roughly parallel, and the startup check never passed.
+    bool resume=false;
 };
 
 // Runs the whole manoeuvre and returns with the motors stopped. straight_diff is
@@ -372,8 +379,12 @@ int follow_lane(Capture& capture, Motors& motors, DiagnosticRecording& recording
                 std::printf("Obstacle at %.1f cm (frame %u). Avoiding: PWM=%d straight_diff=%+.1f from %zu frames\n",
                             ultrasonic_cm,sequence,avoid_pwm,diff,straight_diffs.size());
                 if(!avoid_obstacle(motors,*ultrasonic,avoid,avoid_pwm,diff))return 1;
-                std::puts("Avoid finished. Stopped; looking for the lane pair again as at startup.");
+                const auto calibration=follower->calibration();
                 follower=std::make_unique<curve::Follower>();
+                if(avoid.resume&&follower->restore(calibration))
+                    std::puts("Avoid finished. Stopped; lane following resumes with the start calibration.");
+                else
+                    std::puts("Avoid finished. Stopped; looking for the lane pair again as at startup.");
                 controller.reset();
                 driving=false;rearming=true;announced=false;failure_saved=false;
                 arm_deadline=Clock::now()+std::chrono::milliseconds(avoid.rearm_ms);
@@ -480,8 +491,8 @@ int main(int argc, char** argv) {
             }
             return true;
         };
-        int enabled=0;
-        if(!read_env("LANE_AVOID",0,1,enabled)||!read_env("LANE_AVOID_CM",5,100,avoid.trigger_cm)||
+        int enabled=0,resume=0;
+        if(!read_env("LANE_AVOID",0,1,enabled)||!read_env("LANE_AVOID_RESUME",0,1,resume)||!read_env("LANE_AVOID_CM",5,100,avoid.trigger_cm)||
            !read_env("LANE_AVOID_STOP_CM",0,50,avoid.stop_cm)||!read_env("LANE_AVOID_PWM",0,150,avoid.pwm)||
            !read_env("LANE_AVOID_STEER",0,70,avoid.steer)||!read_env("LANE_AVOID_TURN_MS",50,3000,avoid.turn_ms)||
            !read_env("LANE_AVOID_PASS_MS",0,10000,avoid.pass_ms)||!read_env("LANE_AVOID_REARM_MS",500,10000,avoid.rearm_ms)||
@@ -492,16 +503,17 @@ int main(int argc, char** argv) {
         avoid.fixed_diff=std::getenv("LANE_AVOID_DIFF")!=nullptr;
         if(avoid.pwm!=0&&avoid.pwm<60){std::fputs("LANE_AVOID_PWM must be 0 or 60..150.\n",stderr);return 1;}
         if(avoid.stop_cm>=avoid.trigger_cm){std::fputs("LANE_AVOID_STOP_CM must be below LANE_AVOID_CM.\n",stderr);return 1;}
-        avoid.enabled=enabled!=0;
+        avoid.enabled=enabled!=0;avoid.resume=resume!=0;
     }
     std::puts("Lane build: paired-boundary-center");
     std::printf("Mode=%s left_bias=%d right_bias=%d\n",diagnostic?"DIAGNOSTIC - NO MOTOR I2C":"DRIVE",left_bias,right_bias);
     std::printf("Drive slew=%d PWM/s kappa_tau=%d ms deadband=%d restart_from_zero=%d gap_hold=%d ms\n",slew,tau_ms,deadband,restart_from_zero,gap_hold_ms);
     if(avoid.enabled)
-        std::printf("Avoid=ON trigger=%d cm stop=%d cm pwm=%d steer=%d turn=%d ms pass=%d ms back=%d ms rearm=%d ms straight_diff=%s right=%d%%\n",
+        std::printf("Avoid=ON trigger=%d cm stop=%d cm pwm=%d steer=%d turn=%d ms pass=%d ms back=%d ms rearm=%d ms straight_diff=%s right=%d%% resume=%s\n",
                     avoid.trigger_cm,avoid.stop_cm,avoid.pwm>0?avoid.pwm:pwm,avoid.steer,avoid.turn_ms,avoid.pass_ms,
                     avoid.back_ms>0?avoid.back_ms:avoid.turn_ms,avoid.rearm_ms,
-                    avoid.fixed_diff?std::getenv("LANE_AVOID_DIFF"):"measured",avoid.right_pct);
+                    avoid.fixed_diff?std::getenv("LANE_AVOID_DIFF"):"measured",avoid.right_pct,
+                    avoid.resume?"calibration":"startup check");
     else std::puts("Avoid=OFF (LANE_AVOID=1 turns it on)");
     for(const char* name:{"LANE_CURVE_FF","LANE_CURVE_RANGE","LANE_CURVE_OVERRIDE","LANE_CURVE_OVERRIDE_WHITE","LANE_GAIN_MIN","LANE_GAIN_MAX","LANE_GAIN_RATE","LANE_TRIM_TAU_MS","LANE_TRIM_LIMIT","LANE_TRIM_GATE","LANE_TRIM_HOLD_MS","LANE_TRIM_STEADY","LANE_FF_HOLD_MS","LANE_FF_HOLD_STRAIGHT","LANE_EARLY_SLOW","LANE_EARLY_HOLD_MS","LANE_FF_FULL","LANE_BOUNDARY_SMOOTH","LANE_PATH_CURVE","LANE_AIM_REJECT_MS","LANE_TRIM_PAIRED","LANE_BOUNDARY_PATH","LANE_WIDTH_LEARN","LANE_YELLOW_GUARD","LANE_GUARD_GAIN"}){
         const char* value=std::getenv(name);
